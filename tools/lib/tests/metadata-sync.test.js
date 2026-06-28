@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { computeMetadataSync, applyMetadataSync, syncMetadataFile } from '../metadata/sync.js';
 import { normalizeMetadataBlock, parseArtifactMetadata } from '../metadata/parse.js';
 import { cmdSync } from '../references/inputs-core.js';
@@ -477,6 +478,28 @@ describe('cmdSync: typed relation integration', () => {
     const after = readFileSync(doc, 'utf8');
     expect(after).toMatch(/## References/);
     expect(after).toContain('src.context.md');
+  });
+
+  it('inputs CLI sync handles multiple file arguments', () => {
+    wf('.pythia/workflows/features/feat-test/contexts/dep.context.md', '# Shared Dependency\n');
+    const first = wf(
+      '.pythia/workflows/features/feat-test/contexts/first.context.md',
+      '# First\n\nSee [Shared Dependency](dep.context.md#@source).\n',
+    );
+    const second = wf(
+      '.pythia/workflows/features/feat-test/contexts/second.context.md',
+      '# Second\n\nSee [Shared Dependency](dep.context.md#@source).\n',
+    );
+
+    const result = spawnSync(process.execPath, [resolve('tools/bin/inputs.js'), 'sync', first, second], {
+      cwd: tmpRoot,
+      encoding: 'utf8',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(readFileSync(first, 'utf8')).toMatch(/## References[\s\S]*dep\.context\.md#[0-9a-f]{5}/);
+    expect(readFileSync(second, 'utf8')).toMatch(/## References[\s\S]*dep\.context\.md#[0-9a-f]{5}/);
   });
 });
 

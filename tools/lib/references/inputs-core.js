@@ -3,9 +3,9 @@
  * Manage workflow doc freshness via ## References / ## Used by blocks.
  *
  * Usage:
- *   node tools/bin/inputs.js check <file.md>
+ *   node tools/bin/inputs.js check <file.md> [file2.md ...]
  *   node tools/bin/inputs.js check --all [glob]
- *   node tools/bin/inputs.js sync <file.md> [--verbose] [--dry-run]
+ *   node tools/bin/inputs.js sync <file.md> [file2.md ...] [--verbose] [--dry-run]
  *   node tools/bin/inputs.js rdeps <file.md>
  * Exit: 0 = ok, 1 = stale/error, 2 = usage error
  */
@@ -41,9 +41,9 @@ const LEGACY_HASH_LEN = 8;
 
 function usage() {
   console.error(`Usage:
-  node tools/bin/inputs.js check <file.md>
+  node tools/bin/inputs.js check <file.md> [file2.md ...]
   node tools/bin/inputs.js check --all [glob]
-  node tools/bin/inputs.js sync <file.md> [--verbose] [--dry-run]
+  node tools/bin/inputs.js sync <file.md> [file2.md ...] [--verbose] [--dry-run]
   node tools/bin/inputs.js rdeps <file.md>`);
 }
 
@@ -1161,6 +1161,10 @@ function cmdStamp(file) {
   return 0;
 }
 
+function parseFileArgs(args) {
+  return args.slice(1).filter((arg) => !arg.startsWith('--'));
+}
+
 function main() {
   const args = process.argv.slice(2);
   const cmd = args[0];
@@ -1171,11 +1175,14 @@ function main() {
     process.exit(cmdCheckAll(args[2] ?? '.pythia'));
   }
 
-  const file = args[1];
-  if (!cmd || (cmd !== 'check' && !file)) { usage(); process.exit(2); }
-  if (file && !existsSync(file)) die(`target file not found: ${file}`, 2);
+  const files = parseFileArgs(args);
+  const file = files[0];
+  if (!cmd || !file) { usage(); process.exit(2); }
+  for (const target of files) {
+    if (!existsSync(target)) die(`target file not found: ${target}`, 2);
+  }
 
-  const root = file ? repoRoot(file) : repoRoot();
+  const root = repoRoot(file);
   process.chdir(root);
 
   const keepManual = args.includes('--keep-manual');
@@ -1184,12 +1191,25 @@ function main() {
   let code = 0;
 
   switch (cmd) {
-    case 'check': code = cmdCheck(file); break;
-    case 'sync': code = cmdSync(file, { keepManual, verbose, dryRun }); break;
-    case 'rdeps': code = cmdRdeps(file); break;
-    case 'update': code = cmdUpdate(file); break;
-    case 'add': code = cmdAdd(file, args.slice(2)); break;
-    case 'stamp': code = cmdStamp(file); break;
+    case 'check':
+      code = files.reduce((max, target) => Math.max(max, cmdCheck(target)), 0);
+      break;
+    case 'sync':
+      code = files.reduce((max, target) => Math.max(max, cmdSync(target, { keepManual, verbose, dryRun })), 0);
+      break;
+    case 'rdeps':
+      code = files.reduce((max, target) => Math.max(max, cmdRdeps(target)), 0);
+      break;
+    case 'update':
+      code = files.reduce((max, target) => Math.max(max, cmdUpdate(target)), 0);
+      break;
+    case 'add':
+      if (files.length > 1) { die('add accepts only one file argument', 2); }
+      code = cmdAdd(file, args.slice(2));
+      break;
+    case 'stamp':
+      code = files.reduce((max, target) => Math.max(max, cmdStamp(target)), 0);
+      break;
     default: usage(); process.exit(2);
   }
   process.exit(code);
