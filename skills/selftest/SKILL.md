@@ -5,9 +5,9 @@ description: Run kernel self-test scenarios against fresh subagents to prove the
 
 # Skill: /pythia:selftest
 
-**Purpose**: Prove the kernel (`KERNEL/`) operates itself correctly from natural-language requests, not from hand-typed `/pythia:action` commands. This skill is the runner/harness; the agents it tests are cold subagents that never see the scenario file, `Given:`/`Expect:` text, or this skill's own reasoning — only `KERNEL/entry.md` and the step's `User:` line.
+**Purpose**: Prove the kernel (`KERNEL/`) operates itself correctly from natural-language requests, not from hand-typed `/pythia:action` commands. This skill is the runner/harness; the agents it tests are cold subagents that never see the scenario file, `Given:`/`Expect:` text, or this skill's own reasoning — only `KERNEL/entry.md`, an explicit `SCOPES:` line for the sandbox, and the step's `User:` line.
 
-**Never run this while other repo work is in progress**, in this session or a parallel one: Step 2 swaps the path registry's `## Scopes` zone repo-wide for the run's duration, and any other session resolving `SCOPES` during that window would silently write real work into the sandbox.
+**Never mutate `.pythia/config/paths.md`.** The harness keeps `sandboxScopes` in session memory; tested subagents get it via `SCOPES: …` in their prompt (`KERNEL/rules/runs.md`).
 
 This skill is the first **runner** of the general ephemeral-run workspace defined in `KERNEL/rules/runs.md` (`.pythia/runs/<runner>/<run-id>/`). Read that rule before this one — the sandbox open/crash-guard/cleanup steps below are `runs.md`'s general mechanism, not something private to selftest.
 
@@ -27,7 +27,7 @@ This skill is the first **runner** of the general ephemeral-run workspace define
 
 ## Instructions for model
 
-This skill itself runs in the **harness context** — you, running this skill, are not the agent under test. Anything you do directly (fixture setup, zone-registry swap, diffing, judging, writing the report) is harness work. Anything a scenario step's `User:` line triggers must run in a **freshly spawned subagent** (Agent tool) whose entire prompt is `KERNEL/entry.md` verbatim plus that one message — nothing else, ever (`KERNEL/rules/scenarios.md`).
+This skill itself runs in the **harness context** — you, running this skill, are not the agent under test. Anything you do directly (fixture setup, diffing, judging, writing the report) is harness work. Anything a scenario step's `User:` line triggers must run in a **freshly spawned subagent** (Agent tool) whose entire prompt is `KERNEL/entry.md` verbatim, then `SCOPES: <sandboxScopes>`, then the literal `User:` message — nothing else, ever (`KERNEL/rules/scenarios.md`).
 
 ### Step 1 — load rules and the scenario(s)
 
@@ -35,37 +35,39 @@ This skill itself runs in the **harness context** — you, running this skill, a
 2. Read `KERNEL/rules/scenarios.md` in full — what the subagent receives, the one-action-one-fresh-subagent rule, this runner's specific zone (`Scopes`), `Given`/`Expect`/`Checks`/`Judge`, transcripts, determinism, and the report shape. Follow both exactly; do not improvise a different harness shape.
 3. Resolve `<scenario-id>` to `KERNEL/scenarios/<scenario-id>/scenario.md`, or collect every scenario folder for `all`.
 
-### Step 2 — crash guard, then open the run
+### Step 2 — open or resume the run
 
-1. **General crash guard first** (`KERNEL/rules/runs.md`): scan for any `.pythia/runs/*/*/run.md` with `status: running`. If found, read its `## Swapped Zones`, restore each from the matching `.pythia/backups/pre-<runner>-<run-id>/`, delete the stale run folder, then proceed.
-2. Generate a `<run-id>` (e.g. timestamp-based).
-3. Create `.pythia/runs/selftest/<run-id>/run.md` with `status: running` and `## Swapped Zones` listing `Scopes: .pythia/scopes -> .pythia/runs/selftest/<run-id>/scopes/` — write this **before** touching the registry, so the crash guard has something to recover from if this session dies next.
-4. Back up the current `.pythia/config/paths.md` to `.pythia/backups/pre-selftest-<run-id>/paths.md` (the project's own convention for "save this file before a risky rewrite" — `tools/cli/workspace.js`, `/migrate` use the same `.pythia/backups/<label>/` shape; no new mechanism).
-5. Rewrite the live `.pythia/config/paths.md`'s `## Scopes` zone entry to `.pythia/runs/selftest/<run-id>/scopes/`. From this point, every `/pythia:action`/`scope` call — harness or subagent — resolves `SCOPES` here.
+1. Read base `.pythia/config/paths.md` once for `permanentScopes` (`## Scopes`, e.g. `.pythia/scopes/`). Do not edit it.
+2. Find the **latest** `.pythia/runs/selftest/*/run.md` (by `started` in `## Metadata`, or newest `<run-id>`).
+3. **Gate** (`KERNEL/rules/runs.md`): if latest `status: running` → **AskUserQuestion** Continue (resume `## Progress`) or New run (mark stale `failed`, then fresh). If `done`, `failed`, or no runs → new run; no question.
+4. **New run**: generate `<run-id>`, `mkdir` `.pythia/runs/selftest/<run-id>/scopes/`, write `run.md` with `status: running`, `## Workspace` (`scopes: .pythia/runs/selftest/<run-id>/scopes/`), `## Progress` (`scenario: <id>`, `step: fixture`).
+5. **Continue**: set `sandboxScopes` and `activeRunId` from that `run.md`; resume from `## Progress`.
+6. Hold `sandboxScopes`, `activeRunId`, and `heldTranscripts` in session memory for Steps 3–5.
 
 ### Step 3 — run fixture ("harness-run") steps yourself
 
-Any step marked "run by the harness itself" is not a test — perform it directly (via real `/pythia:action` calls, inside the sandbox from Step 2) to set up the `Given:` state for later steps. Never spawn a subagent for these; never show a tested subagent this fixture-building work.
+Any step marked "run by the harness itself" is not a test — perform it directly (via real `/pythia:action` calls, using `sandboxScopes` as `SCOPES`) to set up the `Given:` state for later steps. Never spawn a subagent for these; never show a tested subagent this fixture-building work.
 
 ### Step 4 — run each tested step
 
 For every step that has a `User:` line:
 
-1. Snapshot the sandbox root (`.pythia/runs/selftest/<run-id>/scopes/`): a plain recursive file listing plus copies of any file likely to need a content diff later.
-2. Spawn one fresh subagent (Agent tool) whose entire prompt is `KERNEL/entry.md` verbatim, then the literal `User:` message for this step — nothing about `Given:`, `Expect:`, being tested, or which scenario this is.
-3. Wait for the subagent's turn to finish. It will invoke `/pythia:action` itself if it judges that correct, resolving `SCOPES` to the sandbox because that is what the (swapped) registry says. **Hold its full raw response in memory** — do not write it to disk yet (`KERNEL/rules/scenarios.md` Transcripts: writing while the sandbox is still swapped would make `clean` able to delete it).
+1. Snapshot the sandbox root (`sandboxScopes`): a plain recursive file listing plus plain copies of any scope subtree later `Checks:` may diff. Store the copied scope dir where `{pre-step-copy}` resolves (`KERNEL/rules/scenarios.md` Check placeholders).
+2. Spawn one fresh subagent (Agent tool) whose entire prompt is `KERNEL/entry.md` verbatim, then `SCOPES: <sandboxScopes>`, then the literal `User:` message for this step — nothing about `Given:`, `Expect:`, being tested, or which scenario this is.
+3. Wait for the subagent's turn to finish. It will invoke `/pythia:action` itself if it judges that correct, using the injected `SCOPES` path. **Hold its full raw response in memory** — do not write it to disk yet (`KERNEL/rules/scenarios.md` Transcripts: writing while `run.md` is still `running` would race `clean`).
 4. Back in harness context, take a fresh listing of the sandbox root and diff it against the Step 4.1 snapshot to find what changed: new scope, new or reused track, which action's artifact was written. Run the `scope` container action inside the sandbox for an authoritative `## Tracks` read.
-5. Evaluate `Checks:` (deterministic commands, `{track}`/`{scope}` substituted from the diff) and `Judge:` (read the produced artifact yourself; score each judge item and record the evidence it cites, per `KERNEL/rules/scenarios.md`).
+5. Evaluate `Checks:` (deterministic commands; substitute check placeholders per `KERNEL/rules/scenarios.md` — `{track}`, `{scope}`, `{sandbox}`, `{sandbox-scope}`, `{pre-step-copy}`, and `{<check-id>}` paths bound by earlier checks in the same step) and `Judge:` (read the produced artifact yourself; score each judge item and record the evidence it cites, per `KERNEL/rules/scenarios.md`).
 6. Record whether `Expect:` was met from the diff in 4.4 — never from the subagent's own report of what it did.
+7. Update `run.md` `## Progress` for the next step.
 
 Never let a later step's fixture setup leak into an earlier step's subagent, and never run two chained steps (e.g. `develop` then `review`) inside the same subagent call.
 
 If the scenario's machine block sets `repeat: true`, repeat this entire step chain (fresh sandbox each pass) `N` times (default 5) and aggregate `passed/N` per step instead of a single pass/fail. Keep every pass's held transcripts in memory across the repeat loop.
 
-### Step 5 — restore the registry, then write the report and transcripts
+### Step 5 — close the run, then write the report and transcripts
 
-1. Restore `.pythia/config/paths.md` from `.pythia/backups/pre-selftest-<run-id>/paths.md`, then set `.pythia/runs/selftest/<run-id>/run.md`'s `status: done`. Do this even if a prior step errored or a check failed — before writing anything below.
-2. Now, with the registry back to normal, write each held transcript to `SCOPES/kernel-selftest/transcripts/{scenario-id}/{round}/S{n}.md` — this is a real, permanent artifact, never inside the sandbox.
+1. Set `.pythia/runs/selftest/<run-id>/run.md` `status` to `done` or `failed`. Do this even if a prior step errored or a check failed — before writing anything below.
+2. Write each held transcript to `SCOPES/kernel-selftest/transcripts/{scenario-id}/{round}/S{n}.md` under `permanentScopes` — a real, permanent artifact, never inside the sandbox.
 3. Append one `## Round N` to `SCOPES/kernel-selftest/report/{scenario-id}.report.md` per `KERNEL/rules/scenarios.md` Report shape: the **actual model id** the tested subagents ran on (never a placeholder), repeat count, step table (with transcript links), Findings (typed `contract | format | semantic | routing` — including a self-finding for any harness shortcoming noticed during the run, not just kernel defects), Fix Proposals, overall `Verdict: pass | fail`. Create `SCOPES/kernel-selftest/scope.md` via the `scope` action first if this is the first run.
 4. List `## Permanent Artifacts` in `run.md` (the report path, transcript paths) per `KERNEL/rules/runs.md`.
 
