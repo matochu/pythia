@@ -54,7 +54,8 @@ function main() {
   const zones = root ? loadZones(root) : new Map();
   const wfDocs = zone(zones, 'Workflow docs');
   const postCmds = zone(zones, 'Post-commands');
-  const scopesPrefixes = zone(zones, 'Scopes').map((e) => e.path.replace(/\\/g, '/').replace(/\/*$/, '/'));
+  const stripGlobSuffix = (p) => p.replace(/\\/g, '/').replace(/\*\*$/, '').replace(/\/*$/, '/');
+  const sandboxPrefixes = [...zone(zones, 'Scopes'), ...zone(zones, 'Runs')].map((e) => stripGlobSuffix(e.path));
 
   for (const raw of paths) {
     const p = resolveEditedPath(root, raw);
@@ -86,10 +87,10 @@ function main() {
       }
     }
 
-    const inScopes = scopesPrefixes.some((p) => relFromRoot.startsWith(p));
+    const inSandbox = sandboxPrefixes.some((p) => relFromRoot.startsWith(p));
 
     for (const entry of wfDocs) {
-      if (!inScopes && matchGlob(base, entry.path) && entry.checker) {
+      if (!inSandbox && matchGlob(base, entry.path) && entry.checker) {
         for (const c of entry.checker.split(',').map((s) => basename(s.trim()))) {
           if (c === 'artifact-metadata.js') {
             runChecker(c, root, '--strict', p);
