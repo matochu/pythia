@@ -169,7 +169,8 @@ function isPythiaSyncExcludedRelPath(norm) {
   if (SYNC_FOOTER_EXCLUDED_BASENAMES.has(base)) return true;
   return norm.startsWith('.pythia/runtime/')
     || norm.startsWith('.pythia/config/')
-    || norm.startsWith('.pythia/backups/');
+    || norm.startsWith('.pythia/backups/')
+    || norm.startsWith('.pythia/kernel/');
 }
 
 function isSkillRelPath(norm) {

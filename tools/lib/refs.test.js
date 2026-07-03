@@ -142,15 +142,17 @@ More prose.
 });
 
 describe('isPythiaSyncMarkdownRelPath', () => {
-  it('includes .pythia markdown except runtime, config, backups, README', () => {
+  it('includes .pythia markdown except runtime, config, backups, kernel, README', () => {
     expect(isPythiaSyncMarkdownRelPath('.pythia/workflows/a.plan.md')).toBe(true);
     expect(isPythiaSyncMarkdownRelPath('.pythia/workflows/f/notes/x.md')).toBe(true);
+    expect(isPythiaSyncMarkdownRelPath('.pythia/scopes/s/spike/t.spike.md')).toBe(true);
     expect(isPythiaSyncMarkdownRelPath('.pythia/config/settings.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('.pythia/config/paths.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('.pythia/README.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('.pythia/workflows/ideas/README.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('.pythia/backups/0.3.3/x.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('.pythia/runtime/x.md')).toBe(false);
+    expect(isPythiaSyncMarkdownRelPath('.pythia/kernel/actions/develop.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('docs/x.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('.pythia/workflows/x.js')).toBe(false);
   });
