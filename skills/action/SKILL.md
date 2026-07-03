@@ -68,12 +68,12 @@ If `<action>` is `scope` (a container action): the positional argument is a `<sc
 Otherwise:
 
 - Lifecycle `<id>`: from `--lifecycle`, or the single folder under `KERNEL/lifecycles/`.
-- Read the lifecycle file: `entry`, `actions`, `scope_suffix`, `## Blocks`, `## Loops`.
+- Read the lifecycle file: `entry`, `actions`, `scope_suffix`, `scope_id` (when present), `## Blocks`, `## Loops`.
 - `<track>`: from input, or infer from chat context (most recent track reference or active spike).
 - Scope dir — resolved, never derived from `<track>`:
   1. `--scope <scope-id>` given: use `SCOPES/<scope-id>/`.
-  2. Otherwise, search existing scope folders under `SCOPES/` for one already containing `{track}.*.md` (any action folder). If exactly one matches, use it.
-  3. If none match and this is the lifecycle's `entry` action: pick a `scope-id` (default: `<track><scope_suffix>`, adjustable), run `scope` on it to create `scope.md` (`KERNEL/rules/scopes.md`), then proceed.
+  2. Otherwise, read the resolved lifecycle's action cards. For this `<track>`, build candidate artifact paths by substituting `{track}` into each action's `writes:` value (when `writes:` is absent, default `<action-id>/{track}.{action-id}.md`). Search scope folders under `SCOPES/` for one that already contains any of those paths. If exactly one matches, use it.
+  3. If none match and this is the lifecycle's `entry` action: pick a `scope-id` — use the lifecycle machine block's `scope_id` when present; otherwise default `<track><scope_suffix>`. Run `scope` on it to create or reconcile `scope.md` (`KERNEL/rules/scopes.md`), then proceed.
   4. If none match and this is not the `entry` action, or more than one scope matches: stop and ask which scope.
 - Action card: `KERNEL/actions/<action>/action.md`.
 

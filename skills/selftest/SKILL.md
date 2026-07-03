@@ -23,7 +23,7 @@ This skill is the first **runner** of the general ephemeral-run workspace define
 
 - `/pythia:selftest change-new-work` — run one scenario, append to its report.
 - `/pythia:selftest all` — run every scenario in `KERNEL/scenarios/`.
-- Results (`SCOPES/kernel-selftest/report/*.report.md`, transcripts) stay on disk after a run, pass or fail. Every sandbox under `.pythia/runs/selftest/` also stays until you explicitly run `/pythia:selftest clean ...` — it never touches the reports/transcripts.
+- Results are written as selftest scope track artifacts under `SCOPES/kernel-selftest/report/*.report.md` with supporting transcripts, then copied into `.pythia/runs/selftest/<run-id>/artifacts/` as that run's finalized evidence snapshot. Every sandbox under `.pythia/runs/selftest/` stays until you explicitly run `/pythia:selftest clean ...`.
 
 ## Instructions for model
 
@@ -40,7 +40,7 @@ This skill itself runs in the **harness context** — you, running this skill, a
 1. Read base `.pythia/config/paths.md` once for `permanentScopes` (`## Scopes`, e.g. `.pythia/scopes/`). Do not edit it.
 2. Find the **latest** `.pythia/runs/selftest/*/run.md` (by `started` in `## Metadata`, or newest `<run-id>`).
 3. **Gate** (`KERNEL/rules/runs.md`): if latest `status: running` → **AskUserQuestion** Continue (resume `## Progress`) or New run (mark stale `failed`, then fresh). If `done`, `failed`, or no runs → new run; no question.
-4. **New run**: generate `<run-id>`, `mkdir` `.pythia/runs/selftest/<run-id>/scopes/`, write `run.md` with `status: running`, `## Workspace` (`scopes: .pythia/runs/selftest/<run-id>/scopes/`), `## Progress` (`scenario: <id>`, `step: fixture`).
+4. **New run**: only after the gate selects a new run, clear/replace any current working artifacts for this scenario track if needed. Generate `<run-id>`, `mkdir` `.pythia/runs/selftest/<run-id>/scopes/`, write `run.md` with `status: running`, `## Workspace` (`scopes: .pythia/runs/selftest/<run-id>/scopes/`), `## Progress` (`scenario: <id>`, `step: fixture`).
 5. **Continue**: set `sandboxScopes` and `activeRunId` from that `run.md`; resume from `## Progress`.
 6. Hold `sandboxScopes`, `activeRunId`, and `heldTranscripts` in session memory for Steps 3–5.
 
@@ -67,10 +67,13 @@ If the scenario's machine block sets `repeat: true`, repeat this entire step cha
 ### Step 5 — close the run, then write the report and transcripts
 
 1. Set `.pythia/runs/selftest/<run-id>/run.md` `status` to `done` or `failed`. Do this even if a prior step errored or a check failed — before writing anything below.
-2. Write each held transcript to `SCOPES/kernel-selftest/transcripts/{scenario-id}/{round}/S{n}.md` under `permanentScopes` — a real, permanent artifact, never inside the sandbox.
-3. Append one `## Round N` to `SCOPES/kernel-selftest/report/{scenario-id}.report.md` per `KERNEL/rules/scenarios.md` Report shape: the **actual model id** the tested subagents ran on (never a placeholder), repeat count, step table (with transcript links), Findings (typed `contract | format | semantic | routing` — including a self-finding for any harness shortcoming noticed during the run, not just kernel defects), Fix Proposals, overall `Verdict: pass | fail`. Create `SCOPES/kernel-selftest/scope.md` via the `scope` action first if this is the first run.
-4. List `## Permanent Artifacts` in `run.md` (the report path, transcript paths) per `KERNEL/rules/runs.md`.
+2. Ensure `SCOPES/kernel-selftest/scope.md` exists via the `scope` action with lifecycle `selftest`; this is the internal selftest scope, not an ad hoc report folder.
+3. Write each held transcript to `SCOPES/kernel-selftest/transcripts/{scenario-id}/ST{round}/S{n}.md` under `permanentScopes` — supporting evidence for the scenario track, never inside the sandbox.
+4. Append one `## Round ST{N}` to `SCOPES/kernel-selftest/report/{scenario-id}.report.md` per `KERNEL/rules/scenarios.md` Report shape: metadata (`status`, `verdict`, `round`, `updated`, `run_id`), the **actual model id** the tested subagents ran on (never a placeholder), repeat count, step table (with transcript links), Findings (typed `contract | format | semantic | routing` — including a self-finding for any harness shortcoming noticed during the run, not just kernel defects), Fix Proposals, overall `Verdict: pass | fail`, and `Next: done`.
+5. Copy the finalized report, transcripts, and any evidence needed for diagnosis into `.pythia/runs/selftest/<run-id>/artifacts/`.
+6. Run the `scope` action on `SCOPES/kernel-selftest/scope.md` so `## Tracks` reflects this scenario track's report metadata.
+7. List `## Permanent Artifacts` in `run.md` (the scope report/transcript paths and the run-local archive paths) per `KERNEL/rules/runs.md`.
 
 ### Step 6 — `clean` subcommand
 
-Only when invoked as `/pythia:selftest clean ...`: delete the named (or all) `.pythia/runs/selftest/<run-id>/` folders (`KERNEL/rules/runs.md` general cleanup, scoped to the `selftest` runner). Reports and transcripts under `SCOPES/kernel-selftest/` are untouched by `clean` unless the user explicitly also asks to clear them. Never run this as part of a normal test invocation, and never infer it from a passing run.
+Only when invoked as `/pythia:selftest clean ...`: delete the named (or all) `.pythia/runs/selftest/<run-id>/` folders (`KERNEL/rules/runs.md` general cleanup, scoped to the `selftest` runner). Current scenario track artifacts under `SCOPES/kernel-selftest/` are untouched by `clean` unless the user explicitly also asks to clear them. Never run this as part of a normal test invocation, and never infer it from a passing run.
