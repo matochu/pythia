@@ -44,13 +44,21 @@ describe('registry-check.js', () => {
   });
 
   it('formats checkedAt using local calendar date instead of UTC slice', () => {
-    expect(formatLocalDate('2026-06-17T23:30:00.000Z')).toBe('2026-06-18');
+    const iso = '2026-06-17T23:30:00.000Z';
+
+    vi.stubEnv('TZ', 'UTC');
+    expect(formatLocalDate(iso)).toBe('2026-06-17');
+
+    vi.stubEnv('TZ', 'Europe/Berlin');
+    expect(formatLocalDate(iso)).toBe('2026-06-18');
     expect(
       formatRegistryLine('0.3.2', {
-        checkedAt: '2026-06-17T23:30:00.000Z',
+        checkedAt: iso,
         latestVersion: '0.4.0',
       })
     ).toContain('checked 2026-06-18');
+
+    vi.unstubAllEnvs();
   });
 
   it('refreshRegistryCheck with force bypasses fresh cache', async () => {
