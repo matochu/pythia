@@ -55,11 +55,21 @@ export function registryUpdateAvailable(frameworkVersion, registryCheck) {
   return registryCheck.latestVersion !== frameworkVersion;
 }
 
+export function formatLocalDate(isoTimestamp) {
+  if (!isoTimestamp) return 'unknown';
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return 'unknown';
+  const year = String(date.getFullYear());
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function formatRegistryLine(frameworkVersion, registryCheck) {
   if (!registryCheck?.latestVersion) {
     return 'unknown (registry check failed or not run yet)';
   }
-  const checked = registryCheck.checkedAt?.slice(0, 10) ?? 'unknown';
+  const checked = formatLocalDate(registryCheck.checkedAt);
   if (registryUpdateAvailable(frameworkVersion, registryCheck)) {
     return `${registryCheck.latestVersion} available on npm (checked ${checked})`;
   }

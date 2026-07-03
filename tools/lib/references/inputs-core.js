@@ -1165,6 +1165,12 @@ function parseFileArgs(args) {
   return args.slice(1).filter((arg) => !arg.startsWith('--'));
 }
 
+/** `add` takes one target doc then zero or more dependency paths — not N parallel targets. */
+function parseAddArgs(args) {
+  const paths = parseFileArgs(args);
+  return { target: paths[0], deps: paths.slice(1) };
+}
+
 function main() {
   const args = process.argv.slice(2);
   const cmd = args[0];
@@ -1178,7 +1184,8 @@ function main() {
   const files = parseFileArgs(args);
   const file = files[0];
   if (!cmd || !file) { usage(); process.exit(2); }
-  for (const target of files) {
+  const pathsToExist = cmd === 'add' ? [file] : files;
+  for (const target of pathsToExist) {
     if (!existsSync(target)) die(`target file not found: ${target}`, 2);
   }
 
@@ -1203,10 +1210,11 @@ function main() {
     case 'update':
       code = files.reduce((max, target) => Math.max(max, cmdUpdate(target)), 0);
       break;
-    case 'add':
-      if (files.length > 1) { die('add accepts only one file argument', 2); }
-      code = cmdAdd(file, args.slice(2));
+    case 'add': {
+      const { target, deps } = parseAddArgs(args);
+      code = cmdAdd(target, deps);
       break;
+    }
     case 'stamp':
       code = files.reduce((max, target) => Math.max(max, cmdStamp(target)), 0);
       break;

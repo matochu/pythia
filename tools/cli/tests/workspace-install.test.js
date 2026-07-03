@@ -145,6 +145,24 @@ describe('.pythia/runtime/inputs.js', () => {
     expect(updated).toMatch(/dep\.md:[0-9a-f]{8}/);
   });
 
+  it('add: accepts multiple dependency paths after the target file', () => {
+    const doc = join(workspaceDir, 'test-doc-multi.md');
+    writeFileSync(doc, '---\nname: test-multi\n---\n# Doc\n', 'utf8');
+    writeFileSync(join(workspaceDir, 'dep-a.md'), '# A\n', 'utf8');
+    writeFileSync(join(workspaceDir, 'dep-b.md'), '# B\n', 'utf8');
+
+    const r = spawnSync('node', [inputsScript(workspaceDir), 'add', 'test-doc-multi.md', 'dep-a.md', 'dep-b.md'], {
+      encoding: 'utf8',
+      cwd: workspaceDir,
+    });
+    expect(r.status).toBe(0);
+    expect(r.stderr).not.toMatch(/accepts only one file argument/);
+
+    const updated = readFileSync(doc, 'utf8');
+    expect(updated).toMatch(/dep-a\.md:[0-9a-f]{8}/);
+    expect(updated).toMatch(/dep-b\.md:[0-9a-f]{8}/);
+  });
+
   it('add: exits non-zero and prints raw error when dep not found', () => {
     const doc = join(workspaceDir, 'test-doc2.md');
     writeFileSync(doc, '---\nname: test2\n---\n# Doc\n', 'utf8');
@@ -154,7 +172,24 @@ describe('.pythia/runtime/inputs.js', () => {
       cwd: workspaceDir,
     });
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/nonexistent\.md/);
+    expect(r.stderr).toMatch(/dependency file not found: nonexistent\.md/);
+  });
+
+  it('add: ignores global flags mixed with dependency paths', () => {
+    const doc = join(workspaceDir, 'test-doc-flags.md');
+    writeFileSync(doc, '---\nname: test-flags\n---\n# Doc\n', 'utf8');
+    const dep = join(workspaceDir, 'dep-flags.md');
+    writeFileSync(dep, '# Dep\n', 'utf8');
+
+    const r = spawnSync('node', [inputsScript(workspaceDir), 'add', 'test-doc-flags.md', 'dep-flags.md', '--keep-manual'], {
+      encoding: 'utf8',
+      cwd: workspaceDir,
+    });
+    expect(r.status).toBe(0);
+    expect(r.stderr).not.toMatch(/--keep-manual/);
+
+    const updated = readFileSync(doc, 'utf8');
+    expect(updated).toMatch(/dep-flags\.md:[0-9a-f]{8}/);
   });
 
   it('update: refreshes stale hash after dep changes', () => {

@@ -7,6 +7,7 @@ import {
   isRegistryCheckFresh,
   registryUpdateAvailable,
   formatRegistryLine,
+  formatLocalDate,
   refreshRegistryCheck,
   REGISTRY_CHECK_RATE_MS,
 } from '../registry-check.js';
@@ -40,6 +41,16 @@ describe('registry-check.js', () => {
     expect(formatRegistryLine('0.3.2', check)).toMatch(/0\.4\.0 available/);
     expect(formatRegistryLine('0.4.0', check)).toMatch(/up to date/);
     expect(formatRegistryLine('0.3.2', null)).toMatch(/unknown/);
+  });
+
+  it('formats checkedAt using local calendar date instead of UTC slice', () => {
+    expect(formatLocalDate('2026-06-17T23:30:00.000Z')).toBe('2026-06-18');
+    expect(
+      formatRegistryLine('0.3.2', {
+        checkedAt: '2026-06-17T23:30:00.000Z',
+        latestVersion: '0.4.0',
+      })
+    ).toContain('checked 2026-06-18');
   });
 
   it('refreshRegistryCheck with force bypasses fresh cache', async () => {
