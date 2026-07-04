@@ -41,7 +41,7 @@ No literal paths anywhere. Every path is derived from these variables.
 
 ### Step 2 — read the kernel
 
-The kernel defines its own structure; read it rather than assume it:
+The kernel defines its own structure; read it rather than assume it. Load the relevant item files:
 
 - Lifecycle: `KERNEL/lifecycles/<id>/lifecycle.md` — contains the machine block, `## Glossary`, `## Blocks`, `## Loops`, artifact layout. Skip this for a container action (e.g. `scope`), which belongs to no lifecycle.
 - Action card: `KERNEL/actions/<action>/action.md` — contains the machine block and `## Glossary`.
@@ -51,7 +51,7 @@ The kernel defines its own structure; read it rather than assume it:
 
 ### Step 3 — load vocabulary and rules
 
-Read in order; later layers extend earlier ones:
+Read vocabulary in order; later layers extend earlier ones:
 
 1. All files under `KERNEL/glossary/` — `terms.md` (what each primitive noun means) and `cards.md` (the field schema for each machine-block kind). Kernel-wide, always loaded, regardless of which action or lifecycle is running.
 2. `## Glossary` section of the lifecycle file — lifecycle-specific terms (skip for a container action).
