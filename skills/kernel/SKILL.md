@@ -1,20 +1,16 @@
 ---
 name: pythia:kernel
-description: Manage kernel items via the meta lifecycle's develop/meta-check loop; this skill only delegates and executes hooks.
+description: Manage kernel items via the meta lifecycle, or resolve a free-text request into operations, confirm, then execute. Delegates to kernel actions and process-block hooks only.
 ---
 
 # Skill: /pythia:kernel
 
-**Purpose**: Thin harness for kernel item management. Delegates to `develop`/`meta-check` on tracks in `scope_id: kernel-meta`; executes process-block hooks per the lifecycle's `## Blocks` bindings. Track slugs and replace/append semantics come from the kernel (`KERNEL/rules/scopes.md`, `KERNEL/lifecycles/meta/items.md`) — not from this skill.
-
-**Hook map** (per `KERNEL/rules/blocks.md` §Hook Executor):
-
-- `add`/`edit`/`remove`/`copy`: `open` → develop delegate → `capture` → meta-check subagent → `capture` → `close` (develop binding).
-- `check all` / `check <path>`: `open` → meta-check delegate → `capture` → `close` (meta-check binding). Scope width and track slug differ only inside meta-check Behavior; hooks and persistence are identical.
+**Purpose**: Harness for kernel mutations and invariant checks on `scope_id: kernel-meta`, or resolve free text into operations first. No paths or track slugs are hardcoded — read the path registry and the kernel.
 
 ## Input Formats
 
 ```
+/pythia:kernel <free text>
 /pythia:kernel check [<path>|all]
 /pythia:kernel add <kind> <id>
 /pythia:kernel edit <kind> <id>
@@ -25,31 +21,78 @@ description: Manage kernel items via the meta lifecycle's develop/meta-check loo
 
 ## Instructions for user
 
-- `/pythia:kernel check all` — full invariant sweep on track `check-all`; findings in `SCOPES/kernel-meta/report/check-all.meta-check.md`. Re-run replaces the current record (fresh C1); history lives in run archives.
-- `/pythia:kernel check selftest-lifecycle` — same persistence, restricted to the selftest lifecycle subtree; track `check-selftest-lifecycle`.
-- `/pythia:kernel remove track kernel-meta check-all` — delete that track's artifacts and its scope row.
-- `/pythia:kernel add action demo` — develop D-round, fresh subagent meta-check gate, close on pass.
-- `/pythia:kernel remove action demo` — plan-only develop round first; you confirm before any file is deleted.
+- `/pythia:kernel <natural language>` — resolve into operations, show system view, run after confirm.
+- `/pythia:kernel check all` — full invariant sweep on track `check-all`.
+- `/pythia:kernel add action demo` — add a kernel item through develop and meta-check.
 
 ## Instructions for model
 
-Hold `activeRunId` and `SCOPES/kernel-meta/` for the task. Do not mint track slugs here — meta-check Behavior and `KERNEL/lifecycles/meta/items.md` derive them from the request.
+If the invocation is an explicit subcommand — first token `check`, `add`, `edit`, `copy`, or `remove` (including `remove track …`) — set `<subcommand>` from the invocation and run Steps 1–5 once, then stop.
 
-### `check`
+Otherwise: run **Free-text resolve**, then execute only after confirm.
 
-Resolve and run `KERNEL/actions/meta-check/action.md` Behavior for the invocation **--lifecycle meta**, with hooks per the hook map above.
+### Free-text resolve
 
-### `remove track`
+1. Run Steps 1–3.
+2. Split the input into subjects — one kernel operation per task.
+3. For each subject, run Step 4 — map to `<subcommand>` and args; track slug per `KERNEL/lifecycles/meta/items.md` §Derived Conventions. Record operation, track, and flow (`check` → meta-check → done; mutations → develop ↔ meta-check → done).
+4. Print:
 
-Run the `remove track` operation per `KERNEL/rules/scopes.md` §Remove track for `<scope-id>` and `<track-id>`. Stop after reconcile unless the user asked to continue.
+```
+Request: "<original>"
 
-### `add` / `edit` / `copy` / `remove`
+System view:
+  Task N — <subject>
+    operation: <subcommand> …   track: <slug> (new|reuse)
+    flow: <develop → meta-check → done | meta-check → done>
+  Ambiguities: <list or —>
+```
 
-1. Pass the mutation as the develop round's task (e.g. "add action demo", "remove action demo"). One develop round per apply lap; `remove` may use two develop rounds (plan-only with edge inventory in `### Evidence`, then apply after confirmation).
-2. Before applying a destructive `remove`, show the D-round inventory in chat and **AskUserQuestion**; skip apply and meta-check if rejected.
-3. After each develop write: `capture`. Auto-spawn a **fresh subagent** for meta-check; `capture` after C-round. Mutation author never gates their own work.
-4. On `pass`: `close`. On `fail`: another develop round on the same run until `pass` or lifecycle `escalate`.
+5. **AskUserQuestion** — confirm, change, or cancel. On cancel: stop. Do not write artifacts before confirm.
+6. After confirm, for each task: run Steps 1–5; on mutations, repeat develop ↔ meta-check until `pass` or `escalate`; then the next task. Do not save the system view.
 
-## Boundaries
+### Step 1 — bootstrap from the path registry
 
-This skill does not run lifecycle actions other than delegating to `meta`'s `develop`/`meta-check`, sync installed skill surfaces, or load lifecycle domain files into another item's normal execution.
+Read `paths.md`. Resolve `KERNEL` (zone `Kernel`) and `SCOPES` (zone `Scopes`). Hold `SCOPES/kernel-meta/` and `activeRunId` for the run.
+
+### Step 2 — read the kernel
+
+Load for the meta lifecycle:
+
+- `KERNEL/lifecycles/meta/lifecycle.md`
+- `KERNEL/actions/develop/action.md`, `KERNEL/actions/meta-check/action.md`
+- `KERNEL/glossary/`, `KERNEL/rules/`
+
+### Step 3 — load vocabulary and rules
+
+1. `KERNEL/glossary/`
+2. Meta lifecycle `## Glossary`
+3. Develop and meta-check `## Glossary`
+4. `## Context` rows per `KERNEL/rules/context.md` — `KERNEL/lifecycles/meta/items.md`, `KERNEL/lifecycles/meta/links.md`
+5. All `KERNEL/rules/`
+6. Every `KERNEL/blocks/*/block.md`
+
+### Step 4 — resolve subcommand and track
+
+- `check [<path>|all]` — meta-check with `--lifecycle meta`; track slug per `items.md` §Derived Conventions.
+- `remove track <scope-id> <track-id>` — no develop loop.
+- `add` / `edit` / `copy` / `remove` — develop task from the invocation; track slug from meta-check Behavior and `items.md`, not from this skill.
+
+### Step 5 — run
+
+If `remove track`: run per `KERNEL/rules/scopes.md` §Remove track; stop unless the user asked to continue.
+
+Otherwise run hooks per meta lifecycle `## Blocks`, `KERNEL/rules/blocks.md`, and `KERNEL/blocks/runs/block.md`:
+
+**`check`**: `open` → meta-check delegate → `capture` → `close`.
+
+**`add` / `edit` / `copy` / `remove`**:
+
+1. `open` → develop delegate → `capture` → fresh subagent meta-check → `capture` → `close`.
+2. One develop round per apply lap; `remove` may plan first (`### Evidence` inventory), then apply after **AskUserQuestion**.
+3. Mutation author never runs meta-check on their own work.
+4. On `pass`: `close`. On `fail`: another develop lap until `pass` or lifecycle `escalate`.
+
+Explicit invocation: stop. Free-text after confirm: continue per Free-text resolve step 6.
+
+Do not sync installed skill surfaces or load meta domain files into another lifecycle's execution.
