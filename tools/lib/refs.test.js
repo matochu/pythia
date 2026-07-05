@@ -146,6 +146,7 @@ describe('isPythiaSyncMarkdownRelPath', () => {
     expect(isPythiaSyncMarkdownRelPath('.pythia/workflows/a.plan.md')).toBe(true);
     expect(isPythiaSyncMarkdownRelPath('.pythia/workflows/f/notes/x.md')).toBe(true);
     expect(isPythiaSyncMarkdownRelPath('.pythia/scopes/s/spike/t.spike.md')).toBe(true);
+    expect(isPythiaSyncMarkdownRelPath('.pythia/runs/kernel/2026-07-05/artifacts/scope.md')).toBe(true);
     expect(isPythiaSyncMarkdownRelPath('.pythia/config/settings.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('.pythia/config/paths.md')).toBe(false);
     expect(isPythiaSyncMarkdownRelPath('.pythia/README.md')).toBe(false);

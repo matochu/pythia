@@ -163,14 +163,13 @@ export const SYNC_FOOTER_EXCLUDED_BASENAMES = new Set([
   'CLAUDE.md',
 ]);
 
-/** Paths under `.pythia/` excluded from sync/backlinks (runtime, config, backups, runs, kernel, index readmes). */
+/** Paths under `.pythia/` excluded from sync/backlinks (runtime, config, backups, kernel, index readmes). */
 function isPythiaSyncExcludedRelPath(norm) {
   const base = norm.split('/').pop() ?? '';
   if (SYNC_FOOTER_EXCLUDED_BASENAMES.has(base)) return true;
   return norm.startsWith('.pythia/runtime/')
     || norm.startsWith('.pythia/config/')
     || norm.startsWith('.pythia/backups/')
-    || norm.startsWith('.pythia/runs/')
     || norm.startsWith('.pythia/kernel/');
 }
 

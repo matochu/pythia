@@ -31,7 +31,7 @@ This skill is the executor of the `runs` process block (`KERNEL/blocks/runs/bloc
 
 - `/pythia:selftest change-new-work` — run one scenario, append to its report.
 - `/pythia:selftest all` — run every scenario in `KERNEL/scenarios/`.
-- `/pythia:selftest evaluate last 5` — triage the last 5 report rounds across all scenarios: which Fix Proposals are already closed by later kernel edits, which still stand, which the transcripts themselves contradict, and which are flaky. Writes `SCOPES/kernel-selftest/report/improvements.evaluate.md`; fixes nothing itself.
+- `/pythia:selftest evaluate last 5` — triage the last 5 report rounds across all scenarios: which Fix Proposals are already closed by later kernel edits, which still stand, which the transcripts themselves contradict, and which are flaky. Mints a `triage-*` track, writes `SCOPES/kernel-selftest/report/triage-<slug>.evaluate.md`, archives on close; fixes nothing itself.
 - Results are written as selftest scope track artifacts under `SCOPES/kernel-selftest/report/*.report.md` with supporting transcripts, then copied into `.pythia/runs/selftest/<run-id>/artifacts/` as that run's finalized evidence snapshot. Every sandbox under `.pythia/runs/selftest/` stays until you explicitly run `/pythia:selftest clean ...`.
 
 ## Instructions for model
@@ -79,11 +79,15 @@ If the scenario's machine block sets `repeat: true`, repeat this entire step cha
 4. Run the `scope` action on `SCOPES/kernel-selftest/scope.md` so `## Tracks` reflects this scenario track's report metadata.
 5. Execute the `runs` block's `close` hook per the binding config (`archive: report, transcripts`) — it terminalizes `run.md` status, copies the finalized report/transcripts/evidence into `.pythia/runs/selftest/<run-id>/artifacts/`, and fills `## Permanent Artifacts`.
 
-### `evaluate` subcommand — triage, not a run
+### `evaluate` subcommand — triage, not a scenario run
 
-`/pythia:selftest evaluate [last N | <run-id>... | <scenario-id>]` is not a run: skip Steps 2 and 4 entirely — no sandbox, no subagent, no `run.md`.
+`/pythia:selftest evaluate [last N | <run-id>... | <scenario-id>]` is not a scenario run: skip Steps 2–4 entirely — no sandbox, no tested subagent, no scenario `run.md` for the scenario itself.
 
-Resolve and run `KERNEL/actions/test-evaluate/action.md` Behavior per the evaluate invocation args.
+1. Mint a `triage-*` track slug from the invocation (e.g. `triage-last-5-2026-07-05`).
+2. Execute the `runs` block's `open` hook per the `test-evaluate` binding (`runner: selftest; gate: running-ask; archive: track-artifacts; when: always`). Hold `activeRunId` and `{track}`.
+3. Resolve and run `KERNEL/actions/test-evaluate/action.md` Behavior per the evaluate invocation args; `capture` after the evaluate artifact write.
+4. Run `scope` on `SCOPES/kernel-selftest/scope.md` so `## Tracks` reflects the new triage track.
+5. Execute `close` — archive the triage track file into `.pythia/runs/selftest/<run-id>/artifacts/`.
 
 ### Step 6 — `clean` subcommand
 
