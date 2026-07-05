@@ -41,7 +41,7 @@ Resolve and run `KERNEL/actions/meta-check/action.md` Behavior for the invocatio
 
 ### `remove track`
 
-Execute `KERNEL/actions/scope/action.md` §Remove Track Behavior for `<scope-id>` and `<track-id>`. Stop after reconcile unless the user asked to continue.
+Run the `remove track` operation per `KERNEL/rules/scopes.md` §Remove track for `<scope-id>` and `<track-id>`. Stop after reconcile unless the user asked to continue.
 
 ### `add` / `edit` / `copy` / `remove`
 
