@@ -5,13 +5,12 @@ description: Manage kernel items via the meta lifecycle's develop/meta-check loo
 
 # Skill: /pythia:kernel
 
-**Purpose**: Thin harness for kernel item management. Delegates to `develop`/`meta-check` on a minted track in `scope_id: kernel-meta`; executes process-block hooks per the lifecycle's `## Blocks` bindings. No check/mutation semantics here — see `KERNEL/lifecycles/meta/items.md` and `links.md`.
+**Purpose**: Thin harness for kernel item management. Delegates to `develop`/`meta-check` on tracks in `scope_id: kernel-meta`; executes process-block hooks per the lifecycle's `## Blocks` bindings. Track slugs and replace/append semantics come from the kernel (`KERNEL/rules/scopes.md`, `KERNEL/lifecycles/meta/items.md`) — not from this skill.
 
 **Hook map** (per `KERNEL/rules/blocks.md` §Hook Executor):
 
 - `add`/`edit`/`remove`/`copy`: `open` → develop delegate → `capture` → meta-check subagent → `capture` → `close` (develop binding).
-- `check all`: `open` → meta-check delegate → `capture` → `close` (meta-check binding).
-- `check <path>`: meta-check delegate only (no hooks).
+- `check all` / `check <path>`: `open` → meta-check delegate → `capture` → `close` (meta-check binding). Scope width and track slug differ only inside meta-check Behavior; hooks and persistence are identical.
 
 ## Input Formats
 
@@ -20,22 +19,29 @@ description: Manage kernel items via the meta lifecycle's develop/meta-check loo
 /pythia:kernel add <kind> <id>
 /pythia:kernel edit <kind> <id>
 /pythia:kernel remove <kind> <id>
+/pythia:kernel remove track <scope-id> <track-id>
 /pythia:kernel copy <kind> <src> <dst>
 ```
 
 ## Instructions for user
 
-- `/pythia:kernel check all` — full invariant sweep as a new check track; findings in `SCOPES/kernel-meta/report/check-<slug>.meta-check.md`.
+- `/pythia:kernel check all` — full invariant sweep on track `check-all`; findings in `SCOPES/kernel-meta/report/check-all.meta-check.md`. Re-run replaces the current record (fresh C1); history lives in run archives.
+- `/pythia:kernel check selftest-lifecycle` — same persistence, restricted to the selftest lifecycle subtree; track `check-selftest-lifecycle`.
+- `/pythia:kernel remove track kernel-meta check-all` — delete that track's artifacts and its scope row.
 - `/pythia:kernel add action demo` — develop D-round, fresh subagent meta-check gate, close on pass.
 - `/pythia:kernel remove action demo` — plan-only develop round first; you confirm before any file is deleted.
 
 ## Instructions for model
 
-Mint a track slug from the request (mutations: goal-derived slug; `check all`: `check-<date-or-purpose>`). Hold `{track}`, `activeRunId`, and `SCOPES/kernel-meta/` for the task.
+Hold `activeRunId` and `SCOPES/kernel-meta/` for the task. Do not mint track slugs here — meta-check Behavior and `KERNEL/lifecycles/meta/items.md` derive them from the request.
 
 ### `check`
 
-Resolve and run `KERNEL/actions/meta-check/action.md` Behavior for `{track}` **--lifecycle meta**, with hooks per the hook map above.
+Resolve and run `KERNEL/actions/meta-check/action.md` Behavior for the invocation **--lifecycle meta**, with hooks per the hook map above.
+
+### `remove track`
+
+Execute `KERNEL/actions/scope/action.md` §Remove Track Behavior for `<scope-id>` and `<track-id>`. Stop after reconcile unless the user asked to continue.
 
 ### `add` / `edit` / `copy` / `remove`
 

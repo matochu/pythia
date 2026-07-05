@@ -80,7 +80,7 @@ Otherwise:
 
 ### Step 5 — run the action
 
-Resolve process-block bindings from the lifecycle's `## Blocks` table for this `<action>`. For each `runs` (or other process-block) row whose `when:` applies to this invocation (`full-only` = only when the harness skill invoked the action in full-run mode, not for targeted partial calls like `check <path>`):
+Resolve process-block bindings from the lifecycle's `## Blocks` table for this `<action>`. For each process-block row whose binding `when:` applies to this invocation (`always`, or `full-only` when the binding declares it — per `KERNEL/blocks/runs/block.md` Config Schema):
 
 - **`open`**: before step 5.1. One run per task — on develop retry laps, reuse `activeRunId`; do not call `open` again until `close`.
 - **`capture`**: after step 5.3 (artifact write).
