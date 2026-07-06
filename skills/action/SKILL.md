@@ -11,6 +11,7 @@ description: Run one action of a kernel lifecycle for a track, or resolve a free
 
 ```
 /pythia:action <free text>
+/pythia:action <free text> --yes
 /pythia:action <action>
 /pythia:action <action> <track>
 /pythia:action <action> <track> --scope <scope-id>
@@ -23,6 +24,7 @@ description: Run one action of a kernel lifecycle for a track, or resolve a free
 ## Instructions for user
 
 - `/pythia:action <natural language>` — resolve into tasks, show system view, run after confirm.
+- Add `--yes` or a phrase like `without confirmation` or `no confirmation` to continue automatically when there are no ambiguities.
 - `/pythia:action spike self-proof` — spike spec for track `self-proof`.
 - `/pythia:action develop self-proof` — one develop round.
 
@@ -49,7 +51,7 @@ System view:
   Ambiguities: <list or —>
 ```
 
-5. **AskUserQuestion** — confirm, change, or cancel. On cancel: stop. Do not write artifacts before confirm.
+5. **Confirm gate** — if the invocation includes `--yes` or wording like `without confirmation` / `no confirmation`, and `Ambiguities: —`, continue as confirmed after printing the System view. If there are ambiguities, ask. Otherwise **AskUserQuestion** — confirm, change, or cancel. On cancel: stop. Do not write artifacts before confirm or valid pre-confirmation.
 6. After confirm, for each task: run Steps 1–5 starting from the **chosen entry action** (not the raw `entry` field when it is a list); follow `next` until `done`; then the next task. Do not save the system view.
 
 ### Step 1 — bootstrap from the path registry

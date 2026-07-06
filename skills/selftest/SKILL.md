@@ -14,8 +14,8 @@ This skill is the executor of the `runs` process block (`KERNEL/blocks/runs/bloc
 **Hook map** (this skill is the executor, per `KERNEL/rules/blocks.md` §Hook Executor):
 
 - `open` = Step 2.2 below.
-- `capture` = Step 4.7 (progress update per tested step) and Step 5.1-5.4 (writing transcripts/report/scope reconcile).
-- `close` = Step 5.5.
+- `capture` = Step 3.10 (progress update per tested step) and Step 4.1-4.4 (writing transcripts/report/scope reconcile).
+- `close` = Step 4.5.
 - `clean` = Step 6, only on explicit `/pythia:selftest clean`, never inside a normal run.
 
 ## Input Formats
@@ -48,30 +48,31 @@ This skill itself runs in the **harness context** — you, running this skill, a
 
 1. Read base `.pythia/config/paths.md` once for `permanentScopes` (`## Scopes`, e.g. `.pythia/scopes/`). Do not edit it.
 2. Execute the `runs` block's `open` hook per this lifecycle's binding config (`runner: selftest; workspace: scopes/; gate: running-ask`). Its own `running`→continue/new decision is a real user-facing interaction: **AskUserQuestion** Continue (resume `## Progress`) or New run (mark stale `failed`, then fresh) — this is UX mechanics this skill performs, not a restatement of the hook's mechanics.
-3. Only after `open` returns a run: clear/replace any current working artifacts for this scenario track if needed; set `## Progress` to `scenario: <id>`, `step: fixture`.
-4. Hold `sandboxScopes`, `activeRunId`, and `heldTranscripts` in session memory for Steps 3–5.
+3. Only after `open` returns a run: clear/replace any current working artifacts for this scenario track if needed; set `## Progress` to `scenario: <id>`, `step: S1`.
+4. Hold `sandboxScopes`, `activeRunId`, and `heldTranscripts` in session memory for Steps 3–4.
 
-### Step 3 — run fixture ("harness-run") steps yourself
+### Step 3 — run each tested step
 
-Any step marked "run by the harness itself" is not a test — perform it directly (via real `/pythia:action` calls, using `sandboxScopes` as `SCOPES`) to set up the `Given:` state for later steps. Never spawn a subagent for these; never show a tested subagent this fixture-building work.
+For every step section (`### S{n}`) that has a `User:` line:
 
-### Step 4 — run each tested step
+1. **Apply `Given:`** per `KERNEL/lifecycles/selftest/scenarios.md` Scenario Shape — copy `files:` from the scenario folder into the sandbox; materialize `scope=` fixture state. Never spawn a subagent for this.
+2. Snapshot the sandbox root and prepare any pre-step copies required by `KERNEL/lifecycles/selftest/scenarios.md` Check Placeholders.
+3. **Production-tree guard (before spawn):** per `KERNEL/lifecycles/selftest/scenarios.md` §Sandbox Isolation — record workspace file state outside `sandboxScopes` (prefer `git status --porcelain` and `git diff --name-only` from repo root, excluding paths under `sandboxScopes`).
+4. Spawn one fresh subagent (Agent tool) using the exact prompt contract from `KERNEL/lifecycles/selftest/scenarios.md` Tested Subagent Prompt.
+5. Wait for the subagent's turn to finish and hold its full raw response in memory until the run is closed, per `KERNEL/lifecycles/selftest/scenarios.md` Transcripts.
+6. **Production-tree guard (after return):** diff production-tree state against the pre-spawn snapshot. If any path outside `sandboxScopes` changed, fail the run immediately — set `run.md` status `failed`, record `out-of-SCOPES change: <paths>` in `## Progress`, skip remaining scenario steps for this pass, and still proceed to Step 4 close/report so evidence is archived.
+7. Back in harness context, discover the step result from sandbox evidence and a `scope` container-action reconcile, per `KERNEL/lifecycles/selftest/scenarios.md` Sandbox Isolation.
+8. Evaluate `Checks:` and `Judge:` per `KERNEL/lifecycles/selftest/scenarios.md` Scenario Shape.
+9. Record whether `Expect:` was met from the sandbox evidence in this step — never from the subagent's own report of what it did.
+10. Update `run.md` `## Progress` for the next step.
 
-For every step that has a `User:` line:
-
-1. Snapshot the sandbox root and prepare any pre-step copies required by `KERNEL/lifecycles/selftest/scenarios.md` Check Placeholders.
-2. Spawn one fresh subagent (Agent tool) using the exact prompt contract from `KERNEL/lifecycles/selftest/scenarios.md` Tested Subagent Prompt.
-3. Wait for the subagent's turn to finish and hold its full raw response in memory until the run is closed, per `KERNEL/lifecycles/selftest/scenarios.md` Transcripts.
-4. Back in harness context, discover the step result from sandbox evidence and a `scope` container-action reconcile, per `KERNEL/lifecycles/selftest/scenarios.md` Sandbox Isolation.
-5. Evaluate `Checks:` and `Judge:` per `KERNEL/lifecycles/selftest/scenarios.md` Scenario Shape.
-6. Record whether `Expect:` was met from the sandbox evidence in this step — never from the subagent's own report of what it did.
-7. Update `run.md` `## Progress` for the next step.
+**Subagent prompt hard boundary**: the subagent is required, but its prompt content must be exactly the tested payload from `KERNEL/lifecycles/selftest/scenarios.md` Tested Subagent Prompt: `KERNEL/entry.md` verbatim, one `SCOPES: <sandbox scopes root>` line, and the literal scenario `User:` line. The `User:` line may include explicit pre-confirmation text, or `--yes`, when the scenario author wants `/pythia:action` to continue after an unambiguous resolve. Do not add this skill text, scenario `Given:` / `Expect:` / `Checks:` / `Judge:`, harness explanations, run ids beyond the `SCOPES` path, implementation notes, or any chat narration. If the runner/tool UI would expose more than that payload to the subagent, stop and mark the run as a harness failure instead of spawning. The subagent's raw response is transcript evidence only; it is never a place to pass harness instructions.
 
 Never let a later step's fixture setup leak into an earlier step's subagent, and never run two chained steps (e.g. `develop` then `review`) inside the same subagent call.
 
 If the scenario's machine block sets `repeat: true`, repeat this entire step chain (fresh sandbox each pass) `N` times (default 5) and aggregate `passed/N` per step instead of a single pass/fail. Keep every pass's held transcripts in memory across the repeat loop.
 
-### Step 5 — close the run, then write the report and transcripts
+### Step 4 — close the run, then write the report and transcripts
 
 1. Even if a prior step errored or a check failed, before writing anything below: ensure `SCOPES/kernel-selftest/scope.md` exists via the `scope` action with lifecycle `selftest`; this is the internal selftest scope, not an ad hoc report folder.
 2. Write each held transcript to `SCOPES/kernel-selftest/transcripts/{scenario-id}/ST{round}/S{n}.md` under `permanentScopes` — supporting evidence for the scenario track, never inside the sandbox.
@@ -81,7 +82,7 @@ If the scenario's machine block sets `repeat: true`, repeat this entire step cha
 
 ### `evaluate` subcommand — triage, not a scenario run
 
-`/pythia:selftest evaluate [last N | <run-id>... | <scenario-id>]` is not a scenario run: skip Steps 2–4 entirely — no sandbox, no tested subagent, no scenario `run.md` for the scenario itself.
+`/pythia:selftest evaluate [last N | <run-id>... | <scenario-id>]` is not a scenario run: skip Steps 2–3 entirely — no sandbox, no tested subagent, no scenario `run.md` for the scenario itself.
 
 1. Mint a `triage-*` track slug from the invocation (e.g. `triage-last-5-2026-07-05`).
 2. Execute the `runs` block's `open` hook per the `test-evaluate` binding (`runner: selftest; gate: running-ask; archive: track-artifacts; when: always`). Hold `activeRunId` and `{track}`.
