@@ -15,7 +15,7 @@ This skill is the executor of the `runs` process block (`KERNEL/blocks/runs/bloc
 
 - `open` = Step 2.2 below.
 - `capture` = Step 3.10 (progress update per tested step) and Step 4.1-4.4 (writing transcripts/report/scope reconcile).
-- `close` = Step 4.5.
+- `close` = Step 4.5-4.6 (transcript retention gate, then runs-block close/archive).
 - `clean` = Step 6, only on explicit `/pythia:selftest clean`, never inside a normal run.
 
 ## Input Formats
@@ -59,7 +59,7 @@ For every step section (`### S{n}`) that has a `User:` line:
 2. Snapshot the sandbox root and prepare any pre-step copies required by `KERNEL/lifecycles/selftest/scenarios.md` Check Placeholders.
 3. **Production-tree guard (before spawn):** per `KERNEL/lifecycles/selftest/scenarios.md` §Sandbox Isolation — record workspace file state outside `sandboxScopes` (prefer `git status --porcelain` and `git diff --name-only` from repo root, excluding paths under `sandboxScopes`).
 4. Spawn one fresh subagent (Agent tool) using the exact prompt contract from `KERNEL/lifecycles/selftest/scenarios.md` Tested Subagent Prompt.
-5. Wait for the subagent's turn to finish and hold its full raw response in memory until the run is closed, per `KERNEL/lifecycles/selftest/scenarios.md` Transcripts.
+5. Wait for the subagent's turn to finish and hold its **full verbatim raw response** in `heldTranscripts[{step}]` until the run is closed, per `KERNEL/lifecycles/selftest/scenarios.md` Transcripts. Do not paraphrase or summarize into `heldTranscripts` — store the spawn output as-is.
 6. **Production-tree guard (after return):** diff production-tree state against the pre-spawn snapshot. If any path outside `sandboxScopes` changed, fail the run immediately — set `run.md` status `failed`, record `out-of-SCOPES change: <paths>` in `## Progress`, skip remaining scenario steps for this pass, and still proceed to Step 4 close/report so evidence is archived.
 7. Back in harness context, discover the step result from sandbox evidence and a `scope` container-action reconcile, per `KERNEL/lifecycles/selftest/scenarios.md` Sandbox Isolation.
 8. Evaluate `Checks:` and `Judge:` per `KERNEL/lifecycles/selftest/scenarios.md` Scenario Shape.
@@ -75,10 +75,11 @@ If the scenario's machine block sets `repeat: true`, repeat this entire step cha
 ### Step 4 — close the run, then write the report and transcripts
 
 1. Even if a prior step errored or a check failed, before writing anything below: ensure `SCOPES/kernel-selftest/scope.md` exists via the `scope` action with lifecycle `selftest`; this is the internal selftest scope, not an ad hoc report folder.
-2. Write each held transcript to `SCOPES/kernel-selftest/transcripts/{scenario-id}/ST{round}/S{n}.md` under `permanentScopes` — supporting evidence for the scenario track, never inside the sandbox.
-3. Resolve and run `KERNEL/actions/selftest/action.md` Behavior, filling `KERNEL/actions/selftest/template.md` and the report contract in `KERNEL/lifecycles/selftest/scenarios.md`.
+2. Write each `heldTranscripts[{step}]` to `SCOPES/kernel-selftest/transcripts/{scenario-id}/ST{round}/S{n}.md` under `permanentScopes` using the transcript file shape in `KERNEL/lifecycles/selftest/scenarios.md` §Transcripts — `## Prompt Payload` (entry + SCOPES + literal `User:`) and `## Raw Response` (verbatim spawn output). One file per tested step; never skip a step or substitute a chat summary.
+3. Resolve and run `KERNEL/actions/selftest/action.md` Behavior, filling `KERNEL/actions/selftest/template.md` and the report contract in `KERNEL/lifecycles/selftest/scenarios.md`. Report transcript links must point at the files written in step 2.
 4. Run the `scope` action on `SCOPES/kernel-selftest/scope.md` so `## Tracks` reflects this scenario track's report metadata.
-5. Execute the `runs` block's `close` hook per the binding config (`archive: report, transcripts`) — it terminalizes `run.md` status, copies the finalized report/transcripts/evidence into `.pythia/runs/selftest/<run-id>/artifacts/`, and fills `## Permanent Artifacts`.
+5. **Transcript retention gate:** before `close`, verify every tested step has its transcript file on disk and the report round file exists. If any are missing, set `run.md` status `failed`, record `harness contract failure: transcripts not materialized` in `## Progress`, and still write whatever evidence exists — do not claim pass.
+6. Execute the `runs` block's `close` hook per the binding config (`archive: report, transcripts`) — it terminalizes `run.md` status, copies the finalized report/transcripts/evidence into `.pythia/runs/selftest/<run-id>/artifacts/`, and fills `## Permanent Artifacts` with real paths to the report and transcript files (never `chat summary only` or `not materialized`).
 
 ### `evaluate` subcommand — triage, not a scenario run
 
