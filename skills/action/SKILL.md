@@ -36,7 +36,7 @@ Otherwise: run **Free-text resolve**, then execute only after confirm.
 
 1. Run Steps 1–3.
 2. Split the input into subjects — one intent per task; track slug per `KERNEL/rules/scopes.md` §Track slug.
-3. For each subject, pick a lifecycle from `KERNEL/lifecycles/` and run Step 4 with `<action>` = its `entry` and `<track>` = the subject slug. Record lifecycle, track, scope new/reuse, and the action chain to `done` from `## Loops` and action `next`.
+3. For each subject: pick a lifecycle from `KERNEL/lifecycles/`; read its `lifecycle.md` `entry` — scalar → that `<action>`; list → one member from chat context and request intent. Reusing a track: `<action>` from chat context and scope artifacts among that lifecycle's `actions`. Not sure → record ambiguity and ask. Run Step 4 with the chosen `<action>` and `<track>` = subject slug. Record lifecycle, track, scope new/reuse, chosen action, and the action chain to `done` from `## Loops` and action `next`.
 4. Print:
 
 ```
@@ -45,12 +45,12 @@ Request: "<original>"
 System view:
   Task N — <subject>
     lifecycle: <id>   track: <slug> (new|reuse)   scope: new(<scope-id>)|reuse(<scope-id>)
-    actions: <entry> → … → done
+    actions: <chosen-entry> → … → done
   Ambiguities: <list or —>
 ```
 
 5. **AskUserQuestion** — confirm, change, or cancel. On cancel: stop. Do not write artifacts before confirm.
-6. After confirm, for each task: run Steps 1–5 from entry; follow `next` until `done`; then the next task. Do not save the system view.
+6. After confirm, for each task: run Steps 1–5 starting from the **chosen entry action** (not the raw `entry` field when it is a list); follow `next` until `done`; then the next task. Do not save the system view.
 
 ### Step 1 — bootstrap from the path registry
 
