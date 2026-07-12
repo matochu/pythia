@@ -1275,6 +1275,40 @@ function removePythiaHooksFromSettings(settingsPath, dryRun, label) {
   return removed;
 }
 
+export async function doSkills(opts) {
+  const {
+    target,
+    packageRoot,
+    dryRun = false
+  } = opts;
+
+  const existing = readManifest(target);
+  if (!existing) {
+    throw new Error(`not a pythia workspace at ${target}`);
+  }
+  if (!existsSync(join(packageRoot, 'skills'))) {
+    throw new Error(`skills/ not found at ${join(packageRoot, 'skills')}`);
+  }
+
+  const { surfaces: activeSurfaces } = await resolveSurfacesAndGit(
+    existing,
+    opts
+  );
+  const previousInstalled = existing?.installedSkills ?? [];
+
+  console.log(`[skills] target: ${target}`);
+  pruneSkills(packageRoot, target, activeSurfaces, dryRun, previousInstalled);
+  installSkills(packageRoot, target, activeSurfaces, dryRun);
+
+  const manifestData = {
+    ...existing,
+    surfaces: activeSurfaces,
+    installedSkills: packageSkillNames(packageRoot)
+  };
+  writeManifest(target, manifestData, dryRun);
+  console.log(`[skills] done${dryRun ? ' (dry-run)' : ''}`);
+}
+
 /**
  * Remove pythia-managed surfaces, runtime, hooks, and manifest from a workspace.
  * Preserves .pythia/workflows/ and user-added skills not in installedSkills.

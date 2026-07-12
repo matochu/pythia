@@ -1,6 +1,6 @@
 ---
 name: pythia:kernel
-description: Manage kernel items via the meta lifecycle, or resolve a free-text request into operations, confirm, then execute. Delegates to kernel actions and process-block hooks only.
+description: Manage kernel items via the meta workflow, or resolve a free-text request into operations, confirm, then execute. Delegates to kernel actions and process-block hooks only.
 ---
 
 # Skill: /pythia:kernel
@@ -36,9 +36,9 @@ Read `paths.md`. Resolve `KERNEL`, `SCOPES`. Hold `SCOPES/kernel-meta/`. Read `r
 
 ### Step 2 — read the kernel
 
-Per `meta:links` §Assembly for `meta:meta` lifecycle:
+Per `meta:links` §Assembly for `meta:meta.workflow`:
 
-- `meta/meta.lifecycle.md`
+- `meta/meta.workflow.md`
 - `core/develop.action.md` + template, `meta/meta-check.action.md` + template
 - Closure glossaries and rules
 - `meta/items.standard.md`, `meta/links.standard.md` (Context-bound)
@@ -47,9 +47,9 @@ Per `meta:links` §Assembly for `meta:meta` lifecycle:
 ### Step 3 — load vocabulary
 
 1. Closure glossaries/rules
-2. Meta lifecycle `## Glossary`
+2. Meta workflow `## Glossary`
 3. Develop and meta-check `## Glossary`
-4. Context rows: `meta:items`, `meta:links`
+4. Context rows: `meta:items.standard`, `meta:links.standard`
 5. All `meta/*.rule.md` in closure
 6. `core:runs` block
 

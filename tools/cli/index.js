@@ -4,7 +4,7 @@ import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Command } from 'commander';
 import { spawnSync } from 'child_process';
-import { doInit, doUpdate, doUninstall, isWorkspace, isExistingWorkspace, readManifest } from './workspace.js';
+import { doInit, doUpdate, doSkills, doUninstall, isWorkspace, isExistingWorkspace, readManifest } from './workspace.js';
 import { doHealth } from './health.js';
 import { refreshRegistryCheck, formatRegistryLine } from './registry-check.js';
 import { loadZonesForBootstrap, deriveSurfacesAndSubstitutions, SURFACE_KEY_MAP, DEFAULT_SURFACE_PATHS } from '../lib/paths.js';
@@ -112,6 +112,23 @@ program
   });
 
 program
+  .command('skills')
+  .description('Refresh pythia-managed skills only')
+  .argument('[target-dir]', 'target directory', process.cwd())
+  .option('--dry-run', 'print planned actions without writing anything')
+  .option('--yes', 'non-interactive: use defaults')
+  .option('--surfaces <list>', 'comma-separated surfaces: claude,codex,cursor (default: existing workspace surfaces)')
+  .action((targetDir, opts) => {
+    doSkills({
+      target: resolve(targetDir),
+      dryRun: !!opts.dryRun,
+      packageRoot,
+      surfaces: opts.surfaces ? parseSurfaces(opts.surfaces) : undefined,
+      yes: !!opts.yes,
+    });
+  });
+
+program
   .command('uninstall')
   .description('Remove pythia-managed surfaces and runtime from a workspace')
   .argument('[target-dir]', 'target directory', process.cwd())
@@ -186,7 +203,7 @@ program.addHelpCommand(false);
 program.exitOverride();
 
 const rawArgs = process.argv.slice(2);
-const knownCommands = ['init', 'update', 'uninstall', 'version', 'health'];
+const knownCommands = ['init', 'update', 'skills', 'uninstall', 'version', 'health'];
 const firstArg = rawArgs.find((a) => !a.startsWith('-'));
 
 if (!firstArg || !knownCommands.includes(firstArg)) {

@@ -19,7 +19,7 @@ import { join, resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
 import { spawnSync } from 'child_process';
-import { doInit, doUpdate, readManifest } from '../workspace.js';
+import { doInit, doUpdate, doSkills, readManifest } from '../workspace.js';
 import { writeManifest } from '../../migrate/manifest.js';
 import { initGit, makeOpts, runCli, packageRoot } from './helpers/workspace.js';
 
@@ -137,6 +137,43 @@ describe('update: skills', () => {
     const planSkill = readFileSync(join(tmpDir, '.claude', 'skills', 'plan', 'SKILL.md'), 'utf8');
     expect(planSkill).not.toMatch(/scripts\/inputs\.js/);
     expect(planSkill).toMatch(/\.pythia\/runtime\/inputs\.js/);
+  });
+
+  it('skills command refreshes skills without refreshing generated instructions', async () => {
+    await doInit(makeOpts(tmpDir));
+    const beforeManifest = readManifest(tmpDir);
+    const beforeAgents = readFileSync(join(tmpDir, 'AGENTS.md'), 'utf8');
+
+    const fakeRoot = mkdtempSync(join(tmpdir(), 'fake-pkg-'));
+    try {
+      cpSync(packageRoot, fakeRoot, {
+        recursive: true,
+        force: true,
+        filter: (s) => !s.includes('node_modules') && !s.includes('.git'),
+      });
+      const newSkillDir = join(fakeRoot, 'skills', 'skill-only-test');
+      mkdirSync(newSkillDir, { recursive: true });
+      writeFileSync(join(newSkillDir, 'SKILL.md'), '# Skill only\n', 'utf8');
+
+      await doSkills({ target: tmpDir, packageRoot: fakeRoot, yes: true });
+
+      expect(existsSync(join(tmpDir, '.claude', 'skills', 'skill-only-test', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(tmpDir, '.agents', 'skills', 'skill-only-test', 'SKILL.md'))).toBe(true);
+      expect(readFileSync(join(tmpDir, 'AGENTS.md'), 'utf8')).toBe(beforeAgents);
+
+      const afterManifest = readManifest(tmpDir);
+      expect(afterManifest.generated).toEqual(beforeManifest.generated);
+      expect(afterManifest.installedSkills).toContain('skill-only-test');
+    } finally {
+      rmSync(fakeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('CLI skills command refreshes skills only', async () => {
+    await doInit(makeOpts(tmpDir));
+    const r = runCli(['skills', tmpDir, '--yes']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('[skills] done');
   });
 });
 

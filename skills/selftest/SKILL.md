@@ -5,18 +5,18 @@ description: Run kernel self-test scenarios against fresh subagents to prove the
 
 # Skill: /pythia:selftest
 
-**Purpose**: Prove the kernel operates correctly from natural-language requests. Harness only — tested subagents get `KERNEL/entry.md`, `SCOPES:`, and the literal `User:` line.
+**Purpose**: Prove the kernel operates correctly from natural-language requests. Harness only — what a tested subagent receives and how it runs is `selftest:selftest.action` Behavior.
 
 **Never mutate `.pythia/config/paths.md`.**
 
-Executor of `core:runs` bound to `selftest:selftest` (`selftest/selftest.lifecycle.md` `## Blocks`). Read `core:runs` before this skill.
+## Hook map
 
-**Hook map**:
+The process block bound to `selftest:selftest.action` in `selftest/selftest.workflow.md` `## Blocks` fires its hooks at these steps of this skill:
 
-- `open` = Step 2.2
-- `capture` = Step 3.10 and Step 4.1-4.4
-- `close` = Step 4.5-4.6
-- `clean` = Step 6
+- `open` = before Step 2
+- `capture` = during Step 2, after each tested subagent is dismissed and after per-scenario progress
+- `close` = after Step 2 (action Finalize)
+- `clean` = the `clean` subcommand
 
 ## Input Formats
 
@@ -30,28 +30,18 @@ Executor of `core:runs` bound to `selftest:selftest` (`selftest/selftest.lifecyc
 
 ## Instructions for model
 
-### Step 1 — load rules and scenarios
+### Step 1 — bootstrap
 
-1. Read `core:runs` in full.
-2. Read `selftest:scenarios` in full.
-3. Resolve scenario: `**/*.scenario.md` across **enabled** domain plugins (not `selftest/` runner plugin). Bare id when unique among enabled scenarios; else `change:change-new-work` style.
+Read the path registry and resolve `KERNEL`/`SCOPES`. Read `KERNEL/registry.md` and enabled plugin manifests, `selftest:selftest.action` and its `## Behavior`, `selftest:scenarios.standard`, and the process block bound in `selftest/selftest.workflow.md` `## Blocks`.
 
-### Step 2 — open or resume the run
+### Step 2 — run
 
-Per `core:runs` `open` hook (`runner: selftest; workspace: scopes/; gate: running-ask`).
-
-### Step 3 — run each tested step
-
-Per `selftest:scenarios`. Subagent prompt: `entry.md` + `SCOPES:` + literal `User:` only.
-
-### Step 4 — close, report, transcripts
-
-Per `selftest:scenarios` §Transcripts and `selftest:selftest` action card. Scenario ids in reports use `namespace:id` (e.g. `change:change-new-work`).
+Execute `selftest:selftest.action` `## Behavior` for the requested scenario id or `all`. The bound process-block hooks fire around it per the `## Hook map` above.
 
 ### `evaluate` subcommand
 
-Triage only — no sandbox, no tested subagent. Per `selftest:test-evaluate` action.
+Triage only — no tested subagent. Per `selftest:test-evaluate` action.
 
-### Step 6 — `clean`
+### `clean` subcommand
 
 Explicit `/pythia:selftest clean` only. Never implicit.
