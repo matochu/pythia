@@ -53,8 +53,8 @@ Otherwise: run **Free-text resolve**, then execute only after confirm.
 2. Strip a trailing locator if present (§Trailing locator). Split the remaining input into subjects — one intent per task; track slug per `meta:scopes` §Track slug, except a part pinned by the locator, which is used as given, never re-minted.
 3. For each subject: pick a workflow from **enabled plugins'** `*.workflow.md` only (registry closure, never a filesystem scan). Read `entry` — scalar → that action; list → one member from chat context. Reusing a track: `<action>` from chat context and scope artifacts. Run Step 4 (locator's scope/track, when given, short-circuits Step 4's own resolution/minting for that part). Record workflow, track, scope, chosen entry action.
 4. Print System view (workflow, track, scope, entry action, ambiguities).
-5. **Confirm gate** — `--yes` / no ambiguities → continue; else AskUserQuestion.
-6. After confirm, for each task: run Steps 1–5 for its entry action — identical to an explicit invocation.
+5. **Confirm gate** — `--yes` / no ambiguities → continue; else AskUserQuestion. Until the gate passes, write nothing: no scope, no track, no artifact edits anywhere. A vague target (no locator and no single obvious referent among open scopes) is an ambiguity — resolving it by picking whatever plausible files exist on disk is never allowed; ask instead.
+6. After confirm, for each task: run Steps 1–5 for its entry action — identical to an explicit invocation. All writes stay inside the resolved scope's zone under the active `SCOPES` root; any path outside it — including other sessions' homes and historical artifacts — is out of surface regardless of how well it matches the request.
 
 ### Step 1 — bootstrap from the path registry
 
@@ -92,7 +92,7 @@ Otherwise:
 
 ### Step 5 — run only this one <action>
 
-Process-block bindings from workflow `## Blocks` per `meta:blocks` and `core:runs`: `open` before 5.1, `capture` after 5.3, `close` after 5.6.
+Session lifecycle: after workflow/action resolution, read workflow `## Sessions`. If the current action has `mode: required`, mint `.pythia/.sessions/<YYMMDD-HHMMSS-<workflow>-<action>[-<short>]>/`, write `session.md` per `core:sessions`, update `## Progress` after meaningful steps, and mark `## Result` `done` or `failed` before returning. If `SCOPES:` was injected, record it as `scope_base`; do not pass a parent session id to subagents.
 
 1. Load `reads` artifacts; skip missing.
 2. Do the action's work.

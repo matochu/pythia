@@ -31,8 +31,8 @@ dist/
 mcp-server.log
 
 # Pythia workspace
-.pythia/
 *.code-workspace
+.pythia/.sessions/
 
 # LLM-generated docs
 AGENTS.md

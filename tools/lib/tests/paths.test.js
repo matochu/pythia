@@ -108,13 +108,13 @@ describe('parseZones', () => {
     const zones = parseZones(readFileSync(PKG_PATHS_MD, 'utf8'));
     const docs = zone(zones, 'Workflow docs');
     expect(docs.map((d) => d.path)).toEqual([
-      '*.plan.md',
-      '*.review.md',
-      '*.implementation.md',
-      '*.audit.md',
-      '*.context.md',
-      'feat-*.md',
-      '*.retro.md',
+      '.pythia/workflows/*.plan.md',
+      '.pythia/workflows/*.review.md',
+      '.pythia/workflows/*.implementation.md',
+      '.pythia/workflows/*.audit.md',
+      '.pythia/workflows/*.context.md',
+      '.pythia/workflows/*feat-*.md',
+      '.pythia/workflows/*.retro.md',
     ]);
     expect(docs[1].checker).toContain('role-boundary.js');
     for (const doc of docs) {
@@ -264,7 +264,7 @@ describe('loadZones', () => {
       mkdirSync(join(root, '.pythia', 'runtime'), { recursive: true });
       cpSync(PKG_PATHS_MD, join(root, '.pythia', 'runtime', 'package-paths.md'));
       const docs = zone(loadZones(root), 'Workflow docs');
-      expect(docs.map((d) => d.path)).toContain('*.context.md');
+      expect(docs.map((d) => d.path)).toContain('.pythia/workflows/*.context.md');
       expect(docs[0].checker).toContain('structure.js');
     } finally {
       rmSync(root, { recursive: true, force: true });

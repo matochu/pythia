@@ -1,6 +1,6 @@
 ---
 name: pythia:kernel
-description: Manage kernel items via the meta workflow, or resolve a free-text request into operations, confirm, then execute. Delegates to kernel actions and process-block hooks only.
+description: Manage kernel items via the meta workflow, or resolve a free-text request into operations, confirm, then execute. Delegates to kernel actions and session lifecycle only.
 ---
 
 # Skill: /pythia:kernel
@@ -42,7 +42,7 @@ Per `meta:links` §Assembly for `meta:meta.workflow`:
 - `core/develop.action.md` + template, `meta/meta-check.action.md` + template
 - Closure glossaries and rules
 - `meta/items.standard.md`, `meta/links.standard.md` (Context-bound)
-- Every `*.block.md` in closure (for hook resolution)
+- `core/sessions.rule.md` and workflow `## Sessions`
 
 ### Step 3 — load vocabulary
 
@@ -51,7 +51,7 @@ Per `meta:links` §Assembly for `meta:meta.workflow`:
 3. Develop and meta-check `## Glossary`
 4. Context rows: `meta:items.standard`, `meta:links.standard`
 5. All `meta/*.rule.md` in closure
-6. `core:runs` block
+6. `core:sessions` rule
 
 ### Step 4 — resolve subcommand and track
 
@@ -61,10 +61,10 @@ Track slugs per `meta:items` §Derived Conventions.
 
 `remove track`: per `meta:scopes` §Remove track.
 
-Otherwise hooks per `meta:meta` `## Blocks`, `meta:blocks`, `core:runs`:
+Otherwise use `meta:meta.workflow` `## Sessions` and `core:sessions`:
 
-**`check`**: `open` → meta-check delegate → `capture` → `close`.
+**`check`**: open session → meta-check delegate → progress update → finalize session.
 
-**Mutations**: `open` → develop → `capture` → fresh subagent meta-check → `capture` → `close`. Mutation author never runs meta-check on own work.
+**Mutations**: open session → develop → progress update → fresh subagent meta-check → progress update → finalize session. Mutation author never runs meta-check on own work.
 
 Explicit invocation: stop.

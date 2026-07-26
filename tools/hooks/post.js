@@ -27,13 +27,10 @@ const CHECKS = resolve(dirname(fileURLToPath(import.meta.url)), '../checks');
 
 /** @param {string} name @param {string} pattern */
 export function matchGlob(name, pattern) {
-  const mid = pattern.indexOf('*');
-  if (mid > 0 && mid < pattern.length - 1) {
-    return name.startsWith(pattern.slice(0, mid)) && name.endsWith(pattern.slice(mid + 1));
-  }
-  if (pattern.startsWith('*')) return name.endsWith(pattern.slice(1));
-  if (pattern.endsWith('*')) return name.startsWith(pattern.slice(0, -1));
-  return name === pattern;
+  const re = new RegExp(
+    '^' + pattern.split('*').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'
+  );
+  return re.test(name);
 }
 
 function runChecker(name, root, ...args) {
@@ -55,7 +52,7 @@ function main() {
   const wfDocs = zone(zones, 'Workflow docs');
   const postCmds = zone(zones, 'Post-commands');
   const stripGlobSuffix = (p) => p.replace(/\\/g, '/').replace(/\*\*$/, '').replace(/\/*$/, '/');
-  const sandboxPrefixes = [...zone(zones, 'Scopes'), ...zone(zones, 'Runs')].map((e) => stripGlobSuffix(e.path));
+  const sandboxPrefixes = [...zone(zones, 'Scopes'), ...zone(zones, 'Sessions')].map((e) => stripGlobSuffix(e.path));
 
   for (const raw of paths) {
     const p = resolveEditedPath(root, raw);
@@ -90,7 +87,7 @@ function main() {
     const inSandbox = sandboxPrefixes.some((p) => relFromRoot.startsWith(p));
 
     for (const entry of wfDocs) {
-      if (!inSandbox && matchGlob(base, entry.path) && entry.checker) {
+      if (!inSandbox && matchGlob(entry.path.includes('/') ? relFromRoot : base, entry.path) && entry.checker) {
         for (const c of entry.checker.split(',').map((s) => basename(s.trim()))) {
           if (c === 'artifact-metadata.js') {
             runChecker(c, root, '--strict', p);

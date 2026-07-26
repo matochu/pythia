@@ -244,7 +244,7 @@ describe('post.js workflow checker routing', () => {
   it('routes via package-asset paths.md when workspace paths.md is absent', () => {
     const root = makeHookRoot('pythia-post-fallback-', 'absent');
     try {
-      const plans = join(root, 'plans');
+      const plans = join(root, '.pythia', 'workflows', 'plans');
       mkdirSync(plans, { recursive: true });
       const planPath = join(plans, 'bad-round.plan.md');
       cpSync(invalidPlan, planPath);
@@ -264,7 +264,7 @@ describe('post.js workflow checker routing', () => {
       unlinkSync(join(root, '.pythia', 'config', 'paths.md'));
 
       const runtimePost = join(root, '.pythia', 'runtime', 'hooks', 'post.js');
-      const plans = join(root, 'plans');
+      const plans = join(root, '.pythia', 'workflows', 'plans');
       mkdirSync(plans, { recursive: true });
       const planPath = join(plans, 'bad-round.plan.md');
       cpSync(invalidPlan, planPath);

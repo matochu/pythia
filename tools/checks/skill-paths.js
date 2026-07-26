@@ -6,7 +6,8 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve, fileURLToPath } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadZones, zone } from '../lib/paths.js';
 
 const [file] = process.argv.slice(2);
