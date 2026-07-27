@@ -1,0 +1,242 @@
+#!/usr/bin/env node
+/**
+ * Mechanical conformance check for a core:develop artifact (KERNEL/core/develop.action.md Steps 1-9).
+ *
+ * Inputs: the develop artifact itself, plus any sibling artifact it typed-links from a
+ * `### Review Response` row's `- addresses:` link (resolved from the link, never a hardcoded
+ * filename). Nothing else is read.
+ *
+ * Usage: node tools/checks/develop-artifact.js <file.develop.md>
+ * Exit: 0 = conforming, 1 = violations found, 2 = usage/io error
+ */
+
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+function usage() {
+  console.error('Usage: node tools/checks/develop-artifact.js <file.develop.md>');
+}
+
+function die(msg, code = 2) {
+  console.error(msg);
+  process.exit(code);
+}
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+
+function splitRounds(lines) {
+  const idxs = [];
+  lines.forEach((l, i) => {
+    if (/^## Round D\d+/.test(l)) idxs.push(i);
+  });
+  return idxs.map((start, k) => ({
+    start,
+    end: k + 1 < idxs.length ? idxs[k + 1] : lines.length,
+  }));
+}
+
+function sectionLines(roundLines, header) {
+  const start = roundLines.findIndex((l) => l === header);
+  if (start === -1) return [];
+  let end = roundLines.length;
+  for (let i = start + 1; i < roundLines.length; i++) {
+    if (/^### /.test(roundLines[i]) || /^## /.test(roundLines[i])) { end = i; break; }
+  }
+  return roundLines.slice(start + 1, end);
+}
+
+function parseTable(sectionLines_) {
+  const rows = [];
+  let headerSeen = false;
+  for (const line of sectionLines_) {
+    if (!line.trim().startsWith('|')) continue;
+    if (/^\|[-\s|:]+\|$/.test(line.trim())) continue;
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+    if (!headerSeen) { headerSeen = true; continue; } // skip header row
+    rows.push(cells);
+  }
+  return rows;
+}
+
+function parseTaskIds(lines) {
+  const ids = [];
+  const tasksStart = lines.findIndex((l) => l === '## Tasks');
+  if (tasksStart === -1) return ids;
+  let end = lines.length;
+  for (let i = tasksStart + 1; i < lines.length; i++) {
+    if (/^## /.test(lines[i])) { end = i; break; }
+  }
+  for (const line of lines.slice(tasksStart + 1, end)) {
+    const m = line.match(/^- \[[ xX]\]\s*(T\d+)/);
+    if (m) ids.push(m[1]);
+  }
+  return ids;
+}
+
+// ── checks ───────────────────────────────────────────────────────────────────
+
+const VALID_OUTCOMES = new Set(['done', 'blocked', 'deferred', 'not this round']);
+const VALID_SEVERITY = new Set(['error', 'warn', 'info']);
+const VALID_TYPE = new Set(['defect', 'intentional', 'not-done', 'inconsistent']);
+const VALID_STATUS = new Set(['open', 'closed']);
+const VALID_DISPOSITION_PREFIX = ['fixed', 'rejected', 'deferred', 'partial', 'acknowledged'];
+
+function checkTasksUnenumerated(file, taskIds, taskResultRows) {
+  const errors = [];
+  const covered = new Set(taskResultRows.map((r) => r[0]));
+  for (const id of taskIds) {
+    if (!covered.has(id))
+      errors.push(`${file}:0: [tasks.unenumerated] Task ${id} is in ## Tasks but has no row in the latest round's ### Task Results`);
+  }
+  return errors;
+}
+
+function checkHandoffUnaccounted(file, taskResultRows, handoffText) {
+  const errors = [];
+  for (const [id, outcome] of taskResultRows) {
+    if (!VALID_OUTCOMES.has(outcome)) {
+      errors.push(`${file}:0: [task_results.outcome_vocabulary] ${id} has outcome '${outcome}', not one of done|blocked|deferred|not this round`);
+      continue;
+    }
+    if (outcome === 'done') continue;
+    const re = new RegExp(`\\b${id}\\b[\\s\\S]{0,200}?(blocked:|deferred:|atomic-batch:)`);
+    if (!re.test(handoffText))
+      errors.push(`${file}:0: [handoff.unaccounted] ${id} outcome '${outcome}' has no blocked:/deferred:/atomic-batch: reason in ### Handoff`);
+  }
+  return errors;
+}
+
+function checkDeviationsVocabulary(file, deviationRows) {
+  const errors = [];
+  for (const row of deviationRows) {
+    const [id, severity, type, , , status] = row;
+    if (!VALID_SEVERITY.has(severity))
+      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Severity '${severity}' not one of error|warn|info`);
+    if (!VALID_TYPE.has(type))
+      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Type '${type}' not one of defect|intentional|not-done|inconsistent`);
+    if (!VALID_STATUS.has(status))
+      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Status '${status}' not one of open|closed`);
+  }
+  return errors;
+}
+
+function checkEvidenceResultVocabulary(file, evidenceRows) {
+  const errors = [];
+  for (const row of evidenceRows) {
+    const [id, , result] = row;
+    if (result !== 'ran' && result !== 'not-run')
+      errors.push(`${file}:0: [evidence.result_vocabulary] ${id ?? '(row)'} Result '${result}' is not one of ran|not-run`);
+  }
+  return errors;
+}
+
+function checkOutOfPlanShape(file, lines) {
+  const errors = [];
+  const start = lines.findIndex((l) => l === '## Out of plan');
+  if (start === -1) return errors;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^## /.test(lines[i])) { end = i; break; }
+  }
+  const rows = parseTable(lines.slice(start + 1, end));
+  for (const row of rows) {
+    if (row.length < 4 || row.some((c) => c === ''))
+      errors.push(`${file}:0: [outofplan.shape] ## Out of plan row has an empty column: ${row.join(' | ')}`);
+  }
+  return errors;
+}
+
+function checkDecisionLogEntryFormat(file, lines) {
+  const errors = [];
+  const start = lines.findIndex((l) => l === '## Decision Log');
+  if (start === -1) return errors;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^## /.test(lines[i])) { end = i; break; }
+  }
+  const re = /^- (\w+)\(([^)]*)\): (.*)$/;
+  for (const line of lines.slice(start + 1, end)) {
+    if (!line.trim().startsWith('-')) continue;
+    const m = line.match(re);
+    if (!m)
+      errors.push(`${file}:0: [decision_log.entry_format] Entry does not match '- author(round): text': ${line}`);
+    else if (m[1] !== 'user' && m[1] !== 'agent')
+      errors.push(`${file}:0: [decision_log.entry_format] author '${m[1]}' is not user|agent: ${line}`);
+  }
+  return errors;
+}
+
+function checkReviewResponseCoverage(file, roundLines) {
+  const errors = [];
+  const start = roundLines.findIndex((l) => l === '### Review Response');
+  if (start === -1) return { errors, addresses: [] };
+  let end = roundLines.length;
+  for (let i = start + 1; i < roundLines.length; i++) {
+    if (/^### /.test(roundLines[i]) || /^## /.test(roundLines[i])) { end = i; break; }
+  }
+  const section = roundLines.slice(start + 1, end);
+  const rows = parseTable(section);
+  const addresses = [];
+  for (const row of rows) {
+    const [finding, disposition] = row;
+    const linkMatch = finding && finding.match(/\]\(([^)]+)\)/);
+    if (linkMatch) addresses.push(linkMatch[1]);
+    const prefixOk = VALID_DISPOSITION_PREFIX.some((p) => (disposition ?? '').startsWith(p));
+    if (!prefixOk)
+      errors.push(`${file}:0: [review_response.coverage] Disposition '${disposition}' not one of fixed|rejected|deferred|partial|acknowledged`);
+    if ((disposition ?? '').startsWith('acknowledged') && /error/i.test(finding ?? ''))
+      errors.push(`${file}:0: [review_response.coverage] error-severity finding disposed as 'acknowledged' (not allowed — Step 8 severity gate)`);
+  }
+  return { errors, addresses };
+}
+
+function resolveReviewResponseSiblings(file, addresses) {
+  const errors = [];
+  for (const addr of addresses) {
+    const path = addr.split('#')[0];
+    if (!path) continue;
+    const resolved = resolve(join(dirname(file), path));
+    if (!existsSync(resolved))
+      errors.push(`${file}:0: [review_response.unresolvable] Linked sibling not found: ${path}`);
+  }
+  return errors;
+}
+
+// ── main ─────────────────────────────────────────────────────────────────────
+
+const [file] = process.argv.slice(2);
+if (!file) { usage(); process.exit(2); }
+if (!existsSync(file)) die(`${file}:0: [io.missing_file] File not found`, 2);
+
+const content = readFileSync(file, 'utf8');
+const lines = content.split('\n');
+
+const taskIds = parseTaskIds(lines);
+const rounds = splitRounds(lines);
+if (rounds.length === 0) die(`${file}:0: [io.no_rounds] No '## Round D{N}' heading found`, 2);
+const latest = rounds[rounds.length - 1];
+const roundLines = lines.slice(latest.start, latest.end);
+
+const taskResultRows = parseTable(sectionLines(roundLines, '### Task Results'));
+const handoffText = sectionLines(roundLines, '### Handoff').join('\n');
+const deviationRows = parseTable(sectionLines(roundLines, '### Deviations'));
+const evidenceRows = parseTable(sectionLines(roundLines, '### Evidence'));
+
+let errors = [
+  ...checkTasksUnenumerated(file, taskIds, taskResultRows),
+  ...checkHandoffUnaccounted(file, taskResultRows, handoffText),
+  ...checkDeviationsVocabulary(file, deviationRows),
+  ...checkEvidenceResultVocabulary(file, evidenceRows),
+  ...checkOutOfPlanShape(file, lines),
+  ...checkDecisionLogEntryFormat(file, lines),
+];
+
+const { errors: reviewErrors, addresses } = checkReviewResponseCoverage(file, roundLines);
+errors = errors.concat(reviewErrors, resolveReviewResponseSiblings(file, addresses));
+
+for (const e of errors) console.error(e);
+if (errors.length > 0) {
+  console.error(`${file}:0: [develop_artifact.summary] Validation failed with ${errors.length} error(s).`);
+  process.exit(1);
+}
+process.exit(0);

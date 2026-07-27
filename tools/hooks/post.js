@@ -87,7 +87,14 @@ function main() {
     const inSandbox = sandboxPrefixes.some((p) => relFromRoot.startsWith(p));
 
     for (const entry of wfDocs) {
-      if (!inSandbox && matchGlob(entry.path.includes('/') ? relFromRoot : base, entry.path) && entry.checker) {
+      // Sandboxed zones (Scopes, Sessions) are skipped by default: they hold runtime
+      // and tested state that generic workflow-doc checkers must not judge. A mask that
+      // explicitly names a path inside such a zone opts that zone in — writing
+      // `.pythia/scopes/**/*.develop.md` is a deliberate statement that those artifacts
+      // are production and should be checked.
+      const entryPath = entry.path.replace(/\\/g, '/');
+      const optsIntoSandbox = sandboxPrefixes.some((prefix) => entryPath.startsWith(prefix));
+      if ((!inSandbox || optsIntoSandbox) && matchGlob(entryPath.includes('/') ? relFromRoot : base, entryPath) && entry.checker) {
         for (const c of entry.checker.split(',').map((s) => basename(s.trim()))) {
           if (c === 'artifact-metadata.js') {
             runChecker(c, root, '--strict', p);
