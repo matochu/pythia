@@ -116,6 +116,7 @@ describe('parseZones', () => {
       '.pythia/workflows/*feat-*.md',
       '.pythia/workflows/*.retro.md',
       '.pythia/scopes/**/*.develop.md',
+      '.pythia/scopes/**/*.code-review.md',
     ]);
     expect(docs[1].checker).toContain('role-boundary.js');
     for (const doc of docs) {

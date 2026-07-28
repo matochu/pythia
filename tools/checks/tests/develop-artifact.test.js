@@ -201,6 +201,61 @@ ${row}
   });
 });
 
+describe('develop-artifact.js — review_response severity lookup', () => {
+  it('fails when an error-severity linked finding is acknowledged', () => {
+    const review = `# Review: sample
+
+## Round CR1 — 2026-07-28
+
+### Findings
+
+**F1**
+
+- severity: error
+- type: correctness
+- confidence: 9/10
+- where: file.ts
+- claim: wrong
+- evidence: direct code read
+- impact: bad
+`;
+    const reviewPath = write('sample.code-review.md', review);
+    const develop = `# Develop: sample
+
+## Tasks
+
+- [x] T001 first task
+
+## Round D1 — 2026-07-28
+
+### Summary
+
+s
+
+### Task Results
+
+| Task | Result | Notes |
+| ---- | ------ | ----- |
+| T001 | done | ok |
+
+### Review Response
+
+| Finding | Disposition | Evidence / rebuttal |
+| ------- | ------------ | -------------------- |
+| [CR1/F1](./sample.code-review.md#f1@based-on) | acknowledged | none |
+
+### Handoff
+
+none
+`;
+    const developPath = write('sample.develop.md', develop);
+    const r = run(developPath);
+    expect(reviewPath).toBeTruthy();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/review_response\.coverage/);
+  });
+});
+
 describe('develop-artifact.js — outofplan.shape', () => {
   it('conforming: all columns present', () => {
     const content = `# Develop: sample
@@ -444,6 +499,108 @@ none
     const r = run(file);
     expect(r.code).toBe(1);
     expect(r.stderr).toMatch(/review_response\.unresolvable/);
+  });
+});
+
+describe('develop-artifact.js — deviations.dropped', () => {
+  const deviationsSection = (row) => `### Deviations
+
+| ID | Severity | Type | What | Ref | Status |
+| -- | -------- | ---- | ---- | --- | ------ |
+${row}
+
+`;
+
+  it('conforming: earlier open deviation is closed in the latest table', () => {
+    const content = `# Develop: sample
+
+## Tasks
+
+- [x] T001 first task
+
+## Round D1 — 2026-07-26
+
+### Summary
+
+first
+
+### Task Results
+
+| Task | Result | Notes |
+| ---- | ------ | ----- |
+| T001 | done | ok |
+
+${deviationsSection('| D-01 | warn | intentional | first gap | Step 1 | open |')}
+### Handoff
+
+none
+
+## Round D2 — 2026-07-27
+
+### Summary
+
+second
+
+### Task Results
+
+| Task | Result | Notes |
+| ---- | ------ | ----- |
+| T001 | done | ok |
+
+${deviationsSection('| D-01 | warn | intentional | first gap | Step 1 | closed |\n| D-02 | warn | not-done | second gap | Step 2 | open |')}
+### Handoff
+
+none
+`;
+    const file = write('a.develop.md', content);
+    expect(run(file).code).toBe(0);
+  });
+
+  it('violating: open deviation from an earlier round is absent in the latest table', () => {
+    const content = `# Develop: sample
+
+## Tasks
+
+- [x] T001 first task
+
+## Round D1 — 2026-07-26
+
+### Summary
+
+first
+
+### Task Results
+
+| Task | Result | Notes |
+| ---- | ------ | ----- |
+| T001 | done | ok |
+
+${deviationsSection('| D-01 | warn | intentional | first gap | Step 1 | open |')}
+### Handoff
+
+none
+
+## Round D2 — 2026-07-27
+
+### Summary
+
+second
+
+### Task Results
+
+| Task | Result | Notes |
+| ---- | ------ | ----- |
+| T001 | done | ok |
+
+${deviationsSection('| D-02 | warn | not-done | reissued same gap | Step 2 | open |')}
+### Handoff
+
+none
+`;
+    const file = write('a.develop.md', content);
+    const r = run(file);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/deviations\.dropped.*D-01/);
   });
 });
 

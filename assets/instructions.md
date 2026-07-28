@@ -4,7 +4,7 @@ Single source of {tool} instructions for this repository. Skills live in `{skill
 
 ## General Rules
 
-- Respond in the language configured in `.pythia/config/settings.md` (chat vs document language may differ).
+- Reply to the user in the language of the user's message. Repo and kernel files are English; that never changes the reply language. Document language is set separately in `.pythia/config/settings.md` (chat vs document language may differ).
 - Review provided project docs/resources before decisions and cite file paths.
 
 ## Kernel bootstrap

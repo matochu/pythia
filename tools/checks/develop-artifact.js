@@ -73,6 +73,19 @@ function parseTaskIds(lines) {
   return ids;
 }
 
+function linkedFindingSeverity(currentFile, address) {
+  const [pathPart, anchorPart] = address.split('#');
+  if (!pathPart || !anchorPart) return null;
+  const target = resolve(join(dirname(currentFile), pathPart));
+  if (!existsSync(target)) return null;
+  const text = readFileSync(target, 'utf8');
+  const anchor = anchorPart.split('@')[0].replace(/^f/i, 'F').replace(/^p/i, 'P');
+  const id = anchor.toUpperCase();
+  const byF = new RegExp(`\\*\\*${id}\\*\\*[\\s\\S]*?^- severity:\\s*(\\S+)`, 'm');
+  const match = text.match(byF);
+  return match ? match[1] : null;
+}
+
 // ── checks ───────────────────────────────────────────────────────────────────
 
 const VALID_OUTCOMES = new Set(['done', 'blocked', 'deferred', 'not this round']);
@@ -99,9 +112,9 @@ function checkHandoffUnaccounted(file, taskResultRows, handoffText) {
       continue;
     }
     if (outcome === 'done') continue;
-    const re = new RegExp(`\\b${id}\\b[\\s\\S]{0,200}?(blocked:|deferred:|atomic-batch:)`);
+    const re = new RegExp(`\\b${id}\\b[\\s\\S]{0,200}?(blocked:|deferred:)`);
     if (!re.test(handoffText))
-      errors.push(`${file}:0: [handoff.unaccounted] ${id} outcome '${outcome}' has no blocked:/deferred:/atomic-batch: reason in ### Handoff`);
+      errors.push(`${file}:0: [handoff.unaccounted] ${id} outcome '${outcome}' has no blocked:/deferred: reason in ### Handoff`);
   }
   return errors;
 }
@@ -116,6 +129,25 @@ function checkDeviationsVocabulary(file, deviationRows) {
       errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Type '${type}' not one of defect|intentional|not-done|inconsistent`);
     if (!VALID_STATUS.has(status))
       errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Status '${status}' not one of open|closed`);
+  }
+  return errors;
+}
+
+function checkDeviationsDropped(file, allRounds, latestDeviationRows) {
+  const errors = [];
+  const openHistory = new Map();
+  for (let i = 0; i < allRounds.length - 1; i++) {
+    const roundLines = allRounds[i].lines;
+    for (const row of parseTable(sectionLines(roundLines, '### Deviations'))) {
+      const [id, , , , , status] = row;
+      if (id && status === 'open') openHistory.set(id, i + 1);
+    }
+  }
+  const latestIds = new Set(latestDeviationRows.map((r) => r[0]).filter(Boolean));
+  for (const [id] of openHistory) {
+    if (!latestIds.has(id)) {
+      errors.push(`${file}:0: [deviations.dropped] Deviation '${id}' was open in an earlier round but is absent from the latest ### Deviations table`);
+    }
   }
   return errors;
 }
@@ -180,11 +212,13 @@ function checkReviewResponseCoverage(file, roundLines) {
   for (const row of rows) {
     const [finding, disposition] = row;
     const linkMatch = finding && finding.match(/\]\(([^)]+)\)/);
-    if (linkMatch) addresses.push(linkMatch[1]);
+    const address = linkMatch?.[1];
+    if (address) addresses.push(address);
     const prefixOk = VALID_DISPOSITION_PREFIX.some((p) => (disposition ?? '').startsWith(p));
     if (!prefixOk)
       errors.push(`${file}:0: [review_response.coverage] Disposition '${disposition}' not one of fixed|rejected|deferred|partial|acknowledged`);
-    if ((disposition ?? '').startsWith('acknowledged') && /error/i.test(finding ?? ''))
+    const severity = address ? linkedFindingSeverity(file, address) : null;
+    if ((disposition ?? '').startsWith('acknowledged') && severity === 'error')
       errors.push(`${file}:0: [review_response.coverage] error-severity finding disposed as 'acknowledged' (not allowed — Step 8 severity gate)`);
   }
   return { errors, addresses };
@@ -216,6 +250,7 @@ const rounds = splitRounds(lines);
 if (rounds.length === 0) die(`${file}:0: [io.no_rounds] No '## Round D{N}' heading found`, 2);
 const latest = rounds[rounds.length - 1];
 const roundLines = lines.slice(latest.start, latest.end);
+const roundsWithLines = rounds.map((r) => ({ ...r, lines: lines.slice(r.start, r.end) }));
 
 const taskResultRows = parseTable(sectionLines(roundLines, '### Task Results'));
 const handoffText = sectionLines(roundLines, '### Handoff').join('\n');
@@ -226,6 +261,7 @@ let errors = [
   ...checkTasksUnenumerated(file, taskIds, taskResultRows),
   ...checkHandoffUnaccounted(file, taskResultRows, handoffText),
   ...checkDeviationsVocabulary(file, deviationRows),
+  ...checkDeviationsDropped(file, roundsWithLines, deviationRows),
   ...checkEvidenceResultVocabulary(file, evidenceRows),
   ...checkOutOfPlanShape(file, lines),
   ...checkDecisionLogEntryFormat(file, lines),

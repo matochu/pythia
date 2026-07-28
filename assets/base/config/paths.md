@@ -43,7 +43,8 @@ A zone section ends at the next `## ` header or EOF.
 - .pythia/workflows/*.context.md  checker: links.js, inputs-fresh.js, artifact-metadata.js, refs-owned.js
 - .pythia/workflows/*feat-*.md  checker: links.js, inputs-fresh.js, artifact-metadata.js, refs-owned.js
 - .pythia/workflows/*.retro.md  checker: links.js, inputs-fresh.js, artifact-metadata.js, refs-owned.js
-- .pythia/scopes/**/*.develop.md  checker: develop-artifact.js
+- .pythia/scopes/**/*.develop.md  checker: develop-artifact.js, refs-owned.js
+- .pythia/scopes/**/*.code-review.md  checker: review-artifact.js, refs-owned.js
 
 ## Post-commands
 
