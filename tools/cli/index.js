@@ -142,14 +142,19 @@ program
   .option('--dry-run', 'print planned actions without writing anything')
   .option('--yes', 'non-interactive: use defaults')
   .option('--no-migrate', 'skip migration application')
-  .action((targetDir, opts) => {
-    doUpdate({
-      target: resolve(targetDir),
-      dryRun: !!opts.dryRun,
-      packageRoot,
-      noMigrate: opts.migrate === false,
-      yes: !!opts.yes
-    });
+  .action(async (targetDir, opts) => {
+    try {
+      await doUpdate({
+        target: resolve(targetDir),
+        dryRun: !!opts.dryRun,
+        packageRoot,
+        noMigrate: opts.migrate === false,
+        yes: !!opts.yes
+      });
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exit(1);
+    }
   });
 
 program
@@ -162,14 +167,19 @@ program
     '--surfaces <list>',
     'comma-separated surfaces: claude,codex,cursor (default: existing workspace surfaces)'
   )
-  .action((targetDir, opts) => {
-    doSkills({
-      target: resolve(targetDir),
-      dryRun: !!opts.dryRun,
-      packageRoot,
-      surfaces: opts.surfaces ? parseSurfaces(opts.surfaces) : undefined,
-      yes: !!opts.yes
-    });
+  .action(async (targetDir, opts) => {
+    try {
+      await doSkills({
+        target: resolve(targetDir),
+        dryRun: !!opts.dryRun,
+        packageRoot,
+        surfaces: opts.surfaces ? parseSurfaces(opts.surfaces) : undefined,
+        yes: !!opts.yes
+      });
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exit(1);
+    }
   });
 
 program
