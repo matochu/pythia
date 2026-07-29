@@ -316,6 +316,11 @@ main();
     mkdirSync(runtimeDir, { recursive: true });
     writeFileSync(join(runtimeDir, 'inputs.js'), inputsStub, 'utf8');
   }
+  const assembleSource = join(packageRoot, 'tools', 'kernel-assemble.js');
+  if (existsSync(assembleSource)) {
+    mkdirSync(runtimeDir, { recursive: true });
+    writeFileSync(join(runtimeDir, 'kernel-assemble.js'), readFileSync(assembleSource, 'utf8'), 'utf8');
+  }
   const packagePathsSrc = join(
     packageRoot,
     'assets',
@@ -652,6 +657,7 @@ function writePythiaPackageJson(target, projectName, frameworkVersion, dryRun) {
       'migrate:commit': 'node runtime/migrate/commit.js',
       'migrate:restore': 'node runtime/migrate/restore.js',
       'refs:sync': 'node runtime/inputs.js sync',
+      assemble: 'node runtime/kernel-assemble.js',
       'refs:check': 'node runtime/inputs.js check',
       'refs:rdeps': 'node runtime/inputs.js rdeps',
       'refs:owned': 'node runtime/checks/refs-owned.js',
