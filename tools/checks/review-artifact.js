@@ -9,14 +9,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRoundHeadingContract, parseReviewFindingVocabulary } from '../lib/kernel-assemble/artifact-vocabulary.js';
+import { loadRoundHeadingContract, parseReviewFindingVocabulary } from '../lib/artifact-vocabulary.js';
+import { projectRoot } from '../lib/repo-root.js';
 
 function die(msg, code = 2) {
   console.error(msg);
   process.exit(code);
 }
 
-const KERNEL = resolve(dirname(fileURLToPath(import.meta.url)), '../..', '.pythia/kernel');
+const KERNEL = join(projectRoot(dirname(fileURLToPath(import.meta.url))), '.pythia/kernel');
 
 function loadReviewContracts() {
   const templatePath = join(KERNEL, 'change', 'code-review.template.md');
@@ -66,7 +67,7 @@ function parseTable(lines) {
 }
 
 function loadRequiredDimensions() {
-  const kernel = resolve(dirname(fileURLToPath(import.meta.url)), '../..', '.pythia/kernel');
+  const kernel = join(projectRoot(dirname(fileURLToPath(import.meta.url))), '.pythia/kernel');
   const standard = join(kernel, 'change', 'review-dimensions.standard.md');
   if (!existsSync(standard)) {
     die(`${standard}:0: [io.missing_standard] review-dimensions.standard.md not found`, 2);

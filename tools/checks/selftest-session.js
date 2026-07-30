@@ -11,11 +11,12 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { projectRoot } from '../lib/repo-root.js';
 
 /** Map scenario-id → scenario file, from the kernel this repo ships. */
 function findScenarioFiles() {
   const map = new Map();
-  const kernel = resolve(dirname(fileURLToPath(import.meta.url)), '../..', '.pythia/kernel');
+  const kernel = join(projectRoot(dirname(fileURLToPath(import.meta.url))), '.pythia/kernel');
   if (!existsSync(kernel)) return map;
   for (const ns of readdirSync(kernel, { withFileTypes: true }).filter((e) => e.isDirectory())) {
     const scenarioDir = join(kernel, ns.name, 'scenarios');

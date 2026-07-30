@@ -13,10 +13,11 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { projectRoot } from '../lib/repo-root.js';
 import {
   loadRoundHeadingContract,
   parseDevelopCheckerVocabulary,
-} from '../lib/kernel-assemble/artifact-vocabulary.js';
+} from '../lib/artifact-vocabulary.js';
 
 function usage() {
   console.error('Usage: node tools/checks/develop-artifact.js <file.develop.md>');
@@ -27,7 +28,7 @@ function die(msg, code = 2) {
   process.exit(code);
 }
 
-const KERNEL = resolve(dirname(fileURLToPath(import.meta.url)), '../..', '.pythia/kernel');
+const KERNEL = join(projectRoot(dirname(fileURLToPath(import.meta.url))), '.pythia/kernel');
 
 function loadDevelopContracts() {
   const templatePath = join(KERNEL, 'core', 'develop.template.md');

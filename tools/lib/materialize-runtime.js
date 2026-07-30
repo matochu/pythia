@@ -1,6 +1,6 @@
 /**
  * Canonical materialize of tools → `.pythia/runtime` for hooks, checks, lib, and CLI.
- * Shared by workspace install/update and `npm run sync:runtime`.
+ * Shared by workspace install and update.
  */
 
 import {
@@ -91,11 +91,6 @@ main();
   if (existsSync(join(packageRoot, 'tools', 'lib', 'inputs-core.js'))) {
     mkdirSync(runtimeDir, { recursive: true });
     writeFileSync(join(runtimeDir, 'inputs.js'), inputsStub, 'utf8');
-  }
-  const assembleSource = join(packageRoot, 'tools', 'kernel-assemble.js');
-  if (existsSync(assembleSource)) {
-    mkdirSync(runtimeDir, { recursive: true });
-    writeFileSync(join(runtimeDir, 'kernel-assemble.js'), readFileSync(assembleSource, 'utf8'), 'utf8');
   }
   const packagePathsSrc = join(
     packageRoot,
