@@ -29,9 +29,7 @@ import {
   isPythiaManagedHookEntry
 } from '../lib/hook-detect.js';
 import { mergeHooksJson } from '../lib/merge-hooks-json.js';
-import {
-  materializeHookRuntime,
-} from '../lib/materialize-runtime.js';
+import { materializeHookRuntime } from '../lib/materialize-runtime.js';
 export { readManifest, writeManifest } from '../migrate/manifest.js';
 import { readManifest, writeManifest } from '../migrate/manifest.js';
 
@@ -281,6 +279,80 @@ export async function doInit(opts) {
   });
 
   console.log(`[init] done — workspace ready${dryRun ? ' (dry-run)' : ''}`);
+}
+
+function materializeHookRuntime(packageRoot, target, dryRun) {
+  const libSourceDir = join(packageRoot, 'tools', 'lib');
+  const checksSourceDir = join(packageRoot, 'tools', 'checks');
+  const hooksSourceDir = join(packageRoot, 'tools', 'hooks');
+  if (!existsSync(hooksSourceDir)) return null;
+
+  if (dryRun) {
+    console.log(
+      '  [materialize] hook runtime → .pythia/runtime/{lib,checks,hooks,package-paths.md}'
+    );
+    return null;
+  }
+
+  const runtimeDir = join(target, '.pythia', 'runtime');
+  for (const [src, dst] of [
+    [libSourceDir, join(runtimeDir, 'lib')],
+    [checksSourceDir, join(runtimeDir, 'checks')],
+    [hooksSourceDir, join(runtimeDir, 'hooks')]
+  ]) {
+    if (existsSync(src)) {
+      mkdirSync(dst, { recursive: true });
+      cpSync(src, dst, {
+        recursive: true,
+        force: true,
+        filter: (s) => !s.includes('/tests/') && !s.includes('/__tests__/')
+      });
+    }
+  }
+  const inputsStub = `#!/usr/bin/env node
+import { main } from './lib/inputs-core.js';
+main();
+`;
+  if (existsSync(join(packageRoot, 'tools', 'lib', 'inputs-core.js'))) {
+    mkdirSync(runtimeDir, { recursive: true });
+    writeFileSync(join(runtimeDir, 'inputs.js'), inputsStub, 'utf8');
+  }
+  const packagePathsSrc = join(
+    packageRoot,
+    'assets',
+    'base',
+    'config',
+    'paths.md'
+  );
+  if (existsSync(packagePathsSrc)) {
+    mkdirSync(runtimeDir, { recursive: true });
+    cpSync(packagePathsSrc, join(runtimeDir, 'package-paths.md'), {
+      force: true
+    });
+  }
+  const contractRefSrc = join(
+    packageRoot,
+    'skills',
+    'workflow',
+    'references',
+    'artifact-metadata.md'
+  );
+  if (existsSync(contractRefSrc)) {
+    const contractDoc = readFileSync(contractRefSrc, 'utf8');
+    const contractMatch = contractDoc.match(
+      /```json artifact-metadata-contract\n([\s\S]*?)\n```/
+    );
+    if (contractMatch) {
+      mkdirSync(runtimeDir, { recursive: true });
+      writeFileSync(
+        join(runtimeDir, 'metadata-contract.json'),
+        contractMatch[1],
+        'utf8'
+      );
+    }
+  }
+  ensurePythiaGitignore(target, dryRun);
+  return resolve(join(runtimeDir, 'hooks'));
 }
 
 function materializeMigrateRuntime(packageRoot, target, dryRun) {
@@ -568,7 +640,6 @@ function writePythiaPackageJson(target, projectName, frameworkVersion, dryRun) {
       'migrate:commit': 'node runtime/migrate/commit.js',
       'migrate:restore': 'node runtime/migrate/restore.js',
       'refs:sync': 'node runtime/inputs.js sync',
-      assemble: 'node runtime/kernel-assemble.js',
       'refs:check': 'node runtime/inputs.js check',
       'refs:rdeps': 'node runtime/inputs.js rdeps',
       'refs:owned': 'node runtime/checks/refs-owned.js',
@@ -1193,11 +1264,7 @@ function removePythiaHooksFromSettings(settingsPath, dryRun, label) {
 }
 
 export async function doSkills(opts) {
-  const {
-    target,
-    packageRoot,
-    dryRun = false
-  } = opts;
+  const { target, packageRoot, dryRun = false } = opts;
 
   const existing = readManifest(target);
   if (!existing) {

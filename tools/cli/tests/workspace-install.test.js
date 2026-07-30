@@ -6,7 +6,7 @@
  * correctly when invoked via `node`.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, cpSync } from 'fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'fs';
 import { join, resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
@@ -42,80 +42,6 @@ afterAll(() => {
 describe('runtime materialized after install', () => {
   it('has .pythia/runtime/inputs.js', () => {
     expect(existsSync(join(workspaceDir, '.pythia/runtime/inputs.js'))).toBe(true);
-  });
-
-  it('materializes kernel assembler and exposes it through the .pythia npm package', () => {
-    expect(existsSync(join(workspaceDir, '.pythia/runtime/kernel-assemble.js'))).toBe(true);
-    expect(existsSync(join(workspaceDir, '.pythia/runtime/lib/kernel-assemble/assemble.js'))).toBe(true);
-    const pkg = JSON.parse(readFileSync(join(workspaceDir, '.pythia/package.json'), 'utf8'));
-    expect(pkg.scripts.assemble).toBe('node runtime/kernel-assemble.js');
-
-    // Fresh workspaces do not ship a kernel; seed the package's live kernel for contract smoke.
-    cpSync(join(packageRoot, '.pythia/kernel'), join(workspaceDir, '.pythia/kernel'), { recursive: true });
-    mkdirSync(join(workspaceDir, '.pythia/scopes/demo/plan'), { recursive: true });
-    writeFileSync(join(workspaceDir, '.pythia/scopes/demo/plan/t1.plan.md'), '# Plan: t1\n', 'utf8');
-
-    const assembleBin = join(workspaceDir, '.pythia/runtime/kernel-assemble.js');
-    const runAssemble = (...args) => spawnSync(process.execPath, [assembleBin, ...args], {
-      cwd: workspaceDir,
-      encoding: 'utf8',
-    });
-
-    const help = runAssemble('--help');
-    expect(help.status, help.stderr).toBe(0);
-
-    const plugins = runAssemble('plugins');
-    expect(plugins.status, plugins.stderr).toBe(0);
-    expect(JSON.parse(plugins.stdout).enabled).toContain('meta');
-
-    const listed = runAssemble(
-      'list', 'core:develop.action', 'demo/t1',
-      '--workflow', 'change:change.workflow',
-    );
-    expect(listed.status, listed.stderr).toBe(0);
-    expect(JSON.parse(listed.stdout).sources.length).toBeGreaterThan(0);
-
-    const explained = runAssemble(
-      'explain', 'core:develop.action', 'demo/t1',
-      '--workflow', 'change:change.workflow',
-    );
-    expect(explained.status, explained.stderr).toBe(0);
-
-    const assembledText = runAssemble(
-      'assemble', 'core:develop.action', 'demo/t1',
-      '--workflow', 'change:change.workflow',
-    );
-    expect(assembledText.status, assembledText.stderr).toBe(0);
-    expect(assembledText.stdout).toContain('<<<BEGIN kind=static source=');
-    expect(assembledText.stdout).toContain('# toc:');
-    expect(assembledText.stdout).toContain('# bundleDigest: sha256:');
-    expect(assembledText.stderr).not.toMatch(/<<<BEGIN/);
-
-    const assembled = runAssemble(
-      'assemble', 'core:develop.action', 'demo/t1',
-      '--workflow', 'change:change.workflow', '--format', 'json',
-    );
-    expect(assembled.status, assembled.stderr).toBe(0);
-    const out = JSON.parse(assembled.stdout);
-    expect(out.bundleDigest).toMatch(/^sha256:/);
-    expect(typeof out.bundle).toBe('string');
-    expect(out.bundle).toContain('<<<BEGIN kind=static source=');
-    expect(out.files.every((f) => f.content === undefined)).toBe(true);
-
-    const read = runAssemble('read', 'meta:links.standard', '--section', 'Assembly', '--format', 'json');
-    expect(read.status, read.stderr + read.stdout).toBe(0);
-    expect(JSON.parse(read.stdout).selection).toBe('section:Assembly');
-
-    // npm is convenience; silent mode keeps lifecycle noise off stdout for JSON.
-    const viaNpm = spawnSync('npm', [
-      '--silent', '--prefix', join(workspaceDir, '.pythia'), 'run', 'assemble', '--',
-      'assemble', 'core:develop.action', 'demo/t1',
-      '--workflow', 'change:change.workflow', '--format', 'json',
-    ], { cwd: workspaceDir, encoding: 'utf8' });
-    expect(viaNpm.status, viaNpm.stderr).toBe(0);
-    const npmOut = JSON.parse(viaNpm.stdout.trim());
-    expect(typeof npmOut.bundle).toBe('string');
-    expect(npmOut.bundleDigest).toBe(out.bundleDigest);
   });
 
   it('has .pythia/runtime/checks/structure.js', () => {
