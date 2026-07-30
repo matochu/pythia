@@ -30,9 +30,12 @@ dist/
 # MCP Server
 mcp-server.log
 
-# Pythia workspace
+# Pythia workspace ownership
 *.code-workspace
+# Session state only at repo root (runtime/backups also ignored under .pythia/.gitignore).
 .pythia/.sessions/
+.pythia/runtime/
+.pythia/backups/
 
 # LLM-generated docs
 AGENTS.md

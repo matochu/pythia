@@ -9,16 +9,32 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadRoundHeadingContract, parseReviewFindingVocabulary } from '../lib/kernel-assemble/artifact-vocabulary.js';
 
 function die(msg, code = 2) {
   console.error(msg);
   process.exit(code);
 }
 
-function splitRounds(lines) {
+const KERNEL = resolve(dirname(fileURLToPath(import.meta.url)), '../..', '.pythia/kernel');
+
+function loadReviewContracts() {
+  const templatePath = join(KERNEL, 'change', 'code-review.template.md');
+  if (!existsSync(templatePath)) {
+    die(`${templatePath}:0: [io.missing_template] code-review.template.md not found`, 2);
+  }
+  const templateText = readFileSync(templatePath, 'utf8');
+  const round = loadRoundHeadingContract(templateText);
+  if (!round.ok) die(`${templatePath}:0: [${round.code}] ${round.message}`, 2);
+  const findings = parseReviewFindingVocabulary(templateText);
+  if (!findings.ok) die(`${templatePath}:0: [${findings.code}] ${findings.message}`, 2);
+  return { round, findings: findings.vocabulary };
+}
+
+function splitRounds(lines, roundHeadingRe) {
   const idxs = [];
   lines.forEach((l, i) => {
-    if (/^## Round CR(\d+|\{N\})/.test(l)) idxs.push(i);
+    if (roundHeadingRe.test(l)) idxs.push(i);
   });
   return idxs.map((start, k) => ({
     start,
@@ -108,9 +124,9 @@ function parseMetadataField(lines, field) {
   return { value: undefined, present: meta.present };
 }
 
-function parseRoundChecksDevelop(roundLines) {
+function parseRoundChecksDevelop(roundLines, developRoundIdRe) {
   for (const line of roundLines) {
-    const m = line.match(/^- checks:\s*\[(D\d+)\]/);
+    const m = line.match(developRoundIdRe);
     if (m) return m[1];
   }
   return null;
@@ -120,13 +136,28 @@ const file = process.argv[2];
 if (!file) die('Usage: node tools/checks/review-artifact.js <file.code-review.md>');
 if (!existsSync(file)) die(`${file}:0: [io.missing_file] File not found`);
 
+const reviewContracts = loadReviewContracts();
+const reviewRound = reviewContracts.round;
+const findingVocabulary = reviewContracts.findings;
+const developTemplatePath = join(KERNEL, 'core', 'develop.template.md');
+if (!existsSync(developTemplatePath)) {
+  die(`${developTemplatePath}:0: [io.missing_template] develop.template.md not found`, 2);
+}
+const developRound = loadRoundHeadingContract(readFileSync(developTemplatePath, 'utf8'));
+if (!developRound.ok) {
+  die(`${developTemplatePath}:0: [${developRound.code}] ${developRound.message}`, 2);
+}
+const developRoundIdRe = new RegExp(`^- checks:\\s*\\[(${developRound.prefix}\\d+)\\]`);
+
 const text = readFileSync(file, 'utf8');
 const lines = text.split('\n');
 const errors = [];
 const isPlaceholder = (value) => value?.includes('{') && value?.includes('}');
 
-const rounds = splitRounds(lines);
-if (rounds.length === 0) die(`${file}:0: [io.no_rounds] No '## Round CR{N}' heading found`, 2);
+const rounds = splitRounds(lines, reviewRound.re);
+if (rounds.length === 0) {
+  die(`${file}:0: [io.no_rounds] No '## Round ${reviewRound.prefix}{N}' heading found`, 2);
+}
 const latest = rounds[rounds.length - 1];
 const roundLines = lines.slice(latest.start, latest.end);
 
@@ -180,14 +211,11 @@ for (const { id, block } of findings) {
     errors.push(`${file}:0: [findings.shape] ${id} is missing one of severity/type/confidence/where/claim/evidence/impact`);
   }
 
-  if (severity && !isPlaceholder(severity) && !['error', 'warn', 'info'].includes(severity)) {
+  if (severity && !isPlaceholder(severity) && !findingVocabulary.severity.has(severity)) {
     errors.push(`${file}:0: [findings.vocabulary] ${id} severity '${severity}' is invalid`);
   }
 
-  if (type && !isPlaceholder(type) && ![
-    'correctness', 'security', 'design', 'architecture', 'patterns', 'simplification',
-    'test-coverage', 'gap', 'missing-validation', 'ambiguity',
-  ].includes(type)) {
+  if (type && !isPlaceholder(type) && !findingVocabulary.type.has(type)) {
     errors.push(`${file}:0: [findings.vocabulary] ${id} type '${type}' is invalid`);
   }
 
@@ -204,12 +232,12 @@ const lowConfLines = section(roundLines, '### Low-confidence observations').line
 for (const { id, block } of findingBlocks(lowConfLines)) {
   if (isPlaceholder(id)) continue;
   const severity = (block.match(/^- severity:\s*(.+)$/m) ?? [])[1]?.trim();
-  if (severity === 'error') {
-    errors.push(`${file}:0: [findings.confidence_tail_error] ${id} is severity error under ### Low-confidence observations — error findings must stay in ### Findings`);
+  if (severity === findingVocabulary.blockingSeverity) {
+    errors.push(`${file}:0: [findings.confidence_tail_error] ${id} is severity ${findingVocabulary.blockingSeverity} under ### Low-confidence observations — ${findingVocabulary.blockingSeverity} findings must stay in ### Findings`);
   }
 }
 
-const roundDevelop = parseRoundChecksDevelop(roundLines);
+const roundDevelop = parseRoundChecksDevelop(roundLines, developRoundIdRe);
 const { value: developMeta, present: metadataPresent } = parseMetadataField(lines, 'develop');
 if (roundDevelop) {
   if (!metadataPresent || developMeta === undefined) {

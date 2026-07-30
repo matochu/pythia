@@ -12,6 +12,11 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  loadRoundHeadingContract,
+  parseDevelopCheckerVocabulary,
+} from '../lib/kernel-assemble/artifact-vocabulary.js';
 
 function usage() {
   console.error('Usage: node tools/checks/develop-artifact.js <file.develop.md>');
@@ -22,12 +27,26 @@ function die(msg, code = 2) {
   process.exit(code);
 }
 
+const KERNEL = resolve(dirname(fileURLToPath(import.meta.url)), '../..', '.pythia/kernel');
+
+function loadDevelopContracts() {
+  const templatePath = join(KERNEL, 'core', 'develop.template.md');
+  const actionPath = join(KERNEL, 'core', 'develop.action.md');
+  if (!existsSync(templatePath)) die(`${templatePath}:0: [io.missing_template] develop.template.md not found`, 2);
+  if (!existsSync(actionPath)) die(`${actionPath}:0: [io.missing_action] develop.action.md not found`, 2);
+  const round = loadRoundHeadingContract(readFileSync(templatePath, 'utf8'));
+  if (!round.ok) die(`${templatePath}:0: [${round.code}] ${round.message}`, 2);
+  const vocab = parseDevelopCheckerVocabulary(readFileSync(actionPath, 'utf8'));
+  if (!vocab.ok) die(`${actionPath}:0: [${vocab.code}] ${vocab.message}`, 2);
+  return { roundHeadingRe: round.re, roundPrefix: round.prefix, vocabulary: vocab.vocabulary };
+}
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-function splitRounds(lines) {
+function splitRounds(lines, roundHeadingRe) {
   const idxs = [];
   lines.forEach((l, i) => {
-    if (/^## Round D\d+/.test(l)) idxs.push(i);
+    if (roundHeadingRe.test(l)) idxs.push(i);
   });
   return idxs.map((start, k) => ({
     start,
@@ -88,12 +107,6 @@ function linkedFindingSeverity(currentFile, address) {
 
 // ── checks ───────────────────────────────────────────────────────────────────
 
-const VALID_OUTCOMES = new Set(['done', 'blocked', 'deferred', 'not this round']);
-const VALID_SEVERITY = new Set(['error', 'warn', 'info']);
-const VALID_TYPE = new Set(['defect', 'intentional', 'not-done', 'inconsistent']);
-const VALID_STATUS = new Set(['open', 'closed']);
-const VALID_DISPOSITION_PREFIX = ['fixed', 'rejected', 'deferred', 'partial', 'acknowledged'];
-
 function checkTasksUnenumerated(file, taskIds, taskResultRows) {
   const errors = [];
   const covered = new Set(taskResultRows.map((r) => r[0]));
@@ -104,11 +117,12 @@ function checkTasksUnenumerated(file, taskIds, taskResultRows) {
   return errors;
 }
 
-function checkHandoffUnaccounted(file, taskResultRows, handoffText) {
+function checkHandoffUnaccounted(file, taskResultRows, handoffText, vocabulary) {
   const errors = [];
+  const outcomeList = [...vocabulary.taskOutcomes].join('|');
   for (const [id, outcome] of taskResultRows) {
-    if (!VALID_OUTCOMES.has(outcome)) {
-      errors.push(`${file}:0: [task_results.outcome_vocabulary] ${id} has outcome '${outcome}', not one of done|blocked|deferred|not this round`);
+    if (!vocabulary.taskOutcomes.has(outcome)) {
+      errors.push(`${file}:0: [task_results.outcome_vocabulary] ${id} has outcome '${outcome}', not one of ${outcomeList}`);
       continue;
     }
     if (outcome === 'done') continue;
@@ -119,16 +133,19 @@ function checkHandoffUnaccounted(file, taskResultRows, handoffText) {
   return errors;
 }
 
-function checkDeviationsVocabulary(file, deviationRows) {
+function checkDeviationsVocabulary(file, deviationRows, vocabulary) {
   const errors = [];
+  const sevList = [...vocabulary.severity].join('|');
+  const typeList = [...vocabulary.type].join('|');
+  const statusList = [...vocabulary.status].join('|');
   for (const row of deviationRows) {
     const [id, severity, type, , , status] = row;
-    if (!VALID_SEVERITY.has(severity))
-      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Severity '${severity}' not one of error|warn|info`);
-    if (!VALID_TYPE.has(type))
-      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Type '${type}' not one of defect|intentional|not-done|inconsistent`);
-    if (!VALID_STATUS.has(status))
-      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Status '${status}' not one of open|closed`);
+    if (!vocabulary.severity.has(severity))
+      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Severity '${severity}' not one of ${sevList}`);
+    if (!vocabulary.type.has(type))
+      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Type '${type}' not one of ${typeList}`);
+    if (!vocabulary.status.has(status))
+      errors.push(`${file}:0: [deviations.vocabulary] ${id ?? '(row)'} Status '${status}' not one of ${statusList}`);
   }
   return errors;
 }
@@ -152,12 +169,13 @@ function checkDeviationsDropped(file, allRounds, latestDeviationRows) {
   return errors;
 }
 
-function checkEvidenceResultVocabulary(file, evidenceRows) {
+function checkEvidenceResultVocabulary(file, evidenceRows, vocabulary) {
   const errors = [];
+  const resultList = [...vocabulary.evidenceResults].join('|');
   for (const row of evidenceRows) {
     const [id, , result] = row;
-    if (result !== 'ran' && result !== 'not-run')
-      errors.push(`${file}:0: [evidence.result_vocabulary] ${id ?? '(row)'} Result '${result}' is not one of ran|not-run`);
+    if (!vocabulary.evidenceResults.has(result))
+      errors.push(`${file}:0: [evidence.result_vocabulary] ${id ?? '(row)'} Result '${result}' is not one of ${resultList}`);
   }
   return errors;
 }
@@ -198,7 +216,7 @@ function checkDecisionLogEntryFormat(file, lines) {
   return errors;
 }
 
-function checkReviewResponseCoverage(file, roundLines) {
+function checkReviewResponseCoverage(file, roundLines, vocabulary) {
   const errors = [];
   const start = roundLines.findIndex((l) => l === '### Review Response');
   if (start === -1) return { errors, addresses: [] };
@@ -209,14 +227,15 @@ function checkReviewResponseCoverage(file, roundLines) {
   const section = roundLines.slice(start + 1, end);
   const rows = parseTable(section);
   const addresses = [];
+  const dispositionList = vocabulary.dispositionPrefixes.join('|');
   for (const row of rows) {
     const [finding, disposition] = row;
     const linkMatch = finding && finding.match(/\]\(([^)]+)\)/);
     const address = linkMatch?.[1];
     if (address) addresses.push(address);
-    const prefixOk = VALID_DISPOSITION_PREFIX.some((p) => (disposition ?? '').startsWith(p));
+    const prefixOk = vocabulary.dispositionPrefixes.some((p) => (disposition ?? '').startsWith(p));
     if (!prefixOk)
-      errors.push(`${file}:0: [review_response.coverage] Disposition '${disposition}' not one of fixed|rejected|deferred|partial|acknowledged`);
+      errors.push(`${file}:0: [review_response.coverage] Disposition '${disposition}' not one of ${dispositionList}`);
     const severity = address ? linkedFindingSeverity(file, address) : null;
     if ((disposition ?? '').startsWith('acknowledged') && severity === 'error')
       errors.push(`${file}:0: [review_response.coverage] error-severity finding disposed as 'acknowledged' (not allowed — Step 8 severity gate)`);
@@ -242,12 +261,13 @@ const [file] = process.argv.slice(2);
 if (!file) { usage(); process.exit(2); }
 if (!existsSync(file)) die(`${file}:0: [io.missing_file] File not found`, 2);
 
+const { roundHeadingRe, roundPrefix, vocabulary } = loadDevelopContracts();
 const content = readFileSync(file, 'utf8');
 const lines = content.split('\n');
 
 const taskIds = parseTaskIds(lines);
-const rounds = splitRounds(lines);
-if (rounds.length === 0) die(`${file}:0: [io.no_rounds] No '## Round D{N}' heading found`, 2);
+const rounds = splitRounds(lines, roundHeadingRe);
+if (rounds.length === 0) die(`${file}:0: [io.no_rounds] No '## Round ${roundPrefix}{N}' heading found`, 2);
 const latest = rounds[rounds.length - 1];
 const roundLines = lines.slice(latest.start, latest.end);
 const roundsWithLines = rounds.map((r) => ({ ...r, lines: lines.slice(r.start, r.end) }));
@@ -259,15 +279,15 @@ const evidenceRows = parseTable(sectionLines(roundLines, '### Evidence'));
 
 let errors = [
   ...checkTasksUnenumerated(file, taskIds, taskResultRows),
-  ...checkHandoffUnaccounted(file, taskResultRows, handoffText),
-  ...checkDeviationsVocabulary(file, deviationRows),
+  ...checkHandoffUnaccounted(file, taskResultRows, handoffText, vocabulary),
+  ...checkDeviationsVocabulary(file, deviationRows, vocabulary),
   ...checkDeviationsDropped(file, roundsWithLines, deviationRows),
-  ...checkEvidenceResultVocabulary(file, evidenceRows),
+  ...checkEvidenceResultVocabulary(file, evidenceRows, vocabulary),
   ...checkOutOfPlanShape(file, lines),
   ...checkDecisionLogEntryFormat(file, lines),
 ];
 
-const { errors: reviewErrors, addresses } = checkReviewResponseCoverage(file, roundLines);
+const { errors: reviewErrors, addresses } = checkReviewResponseCoverage(file, roundLines, vocabulary);
 errors = errors.concat(reviewErrors, resolveReviewResponseSiblings(file, addresses));
 
 for (const e of errors) console.error(e);
